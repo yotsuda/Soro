@@ -102,7 +102,7 @@ At the left edge:
 | `compare NAME from TABLE with TABLE on COLUMN` | two tables that should agree, and a check that they do: 3.10 |
 | `fit NAME from TABLE` | the straight line nearest the rows, `y` and `x` under it; `NAME.slope`, `NAME.r`, `NAME.at(x)`: section 6.1, the part `write:measure` |
 | `view NAME from TABLE` | a table laid out across one of its key columns: section 6 |
-| `chart NAME from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
+| `chart NAME from TABLE`, `chart NAME "TITLE" from TABLE` | columns of a table drawn, `kind bar` (or `barh`, `stack`, `hist`, `line`, `area`, `scatter`, `pie`) and `y COLUMN, …` under it: section 6 |
 | `page NAME`, `page NAME "TITLE"` | a tab of text alone, a report of the book: 3.5 |
 | `about`, `page NAME` | a text in Markdown on the lines under it, with `{{ … }}` that quotes the book: 3.5 |
 | `check EXPRESSION`, `warn EXPRESSION` | must be true (`warn`: a warning, not an error). `check NAME EXPRESSION`: by a name, which it is shown by and a page says, `{{ check NAME }}`. `"LABEL"` after the name (or alone) is shown in its place, for words a name cannot be (no day, count or length read off the data: SR290) |
@@ -884,7 +884,7 @@ view byMonth from monthly    chart cumulativeTrend from monthly    chart amountB
   where its number is (0, 0.5, 1, 2 are not one beside the next), and over days, times or months
   where each is in time (a day with no row is a gap); bars, and names, stand one beside the next. `kind scatter` draws points; `line COLUMN, …` under it draws
   those columns as a line through them; `fit NAME` under it draws the line of a fit (6.1). What the
-  chart says of itself: `title "Calibration curve"` (in place of its name), `xlabel "concentration / mg/L"`,
+  chart says of itself: its title after its name, as a page's, `chart curveChart "Calibration curve" from curve` (shown in place of the name), `xlabel "concentration / mg/L"`,
   `ylabel "absorbance"`; `xmin 0` and `ymin 0`, where an axis begins at most (a fit's line goes on to the
   ends, dashed); `legend "measured", "least squares line"`, what each thing drawn is called, in the order of `y`,
   then `line`, then `fit`; `error err` (± bars, one for each of `y`); `xlog`, `ylog`.

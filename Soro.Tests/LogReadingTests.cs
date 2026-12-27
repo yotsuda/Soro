@@ -878,9 +878,13 @@ public class LogReadingTests
         File.WriteAllText(path, "value a = 1\n");
         BookWriter.Saw(path);
         var held = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-        var letGo = Task.Run(async () => { await Task.Delay(200); held.Dispose(); });
+        // (Let go by a thread of its own: by the pool's, with every other test running beside it, it was let go later
+        // than the second the writing waits, once in a whole run. 2026-12-27.)
+        var letGo = new Thread(() => { Thread.Sleep(200); held.Dispose(); }) { IsBackground = true };
+        letGo.Start();
         var (written, message) = BookWriter.Propose(path, "value a = 2\n", null);
-        await letGo;
+        letGo.Join();
+        await Task.CompletedTask;
         Assert.True(written, message);
         Assert.Equal("value a = 2\n", File.ReadAllText(path));
     }

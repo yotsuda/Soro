@@ -26,9 +26,9 @@ public class ChartPlacesTests
 
         """;
 
-    static Chart ChartOf(string lines, string table = Curve)
+    static Chart ChartOf(string lines, string table = Curve, string title = "")
     {
-        var wb = new Workbook(table + "chart 図 from 検量線\n" + lines, TestDirs.New());
+        var wb = new Workbook(table + $"chart 図{title} from 検量線\n" + lines, TestDirs.New());
         Assert.DoesNotContain(wb.Diagnostics, d => d.Severity == Severity.Error);
         return Assert.Single(wb.Charts);
     }
@@ -66,7 +66,7 @@ public class ChartPlacesTests
     [Fact]
     public void A_scatter_draws_points_and_the_columns_named_as_a_line_through_them()
     {
-        var chart = ChartOf("  kind scatter\n  x 濃度\n  y 吸光度\n  line 回帰線\n  title \"検量線（鉄）\"\n  xlabel \"濃度 / mg/L\"\n  ylabel \"吸光度\"\n");
+        var chart = ChartOf("  kind scatter\n  x 濃度\n  y 吸光度\n  line 回帰線\n  xlabel \"濃度 / mg/L\"\n  ylabel \"吸光度\"\n", title: " \"検量線（鉄）\"");
         Assert.Equal(["吸光度", "回帰線"], chart.Series.Select(s => s.Name));
         Assert.Equal(["回帰線"], chart.Lined);
         var made = ChartPicture.Draw(chart);
@@ -96,8 +96,8 @@ public class ChartPlacesTests
     [InlineData("  kind line\n  y 吸光度\n  line 回帰線\n", "SR233", "is of a `kind scatter`")]
     [InlineData("  kind scatter\n  x 濃度\n  line 回帰線\n", "SR233", "names its points too")]
     [InlineData("  kind scatter\n  line\n", "SR110", "write: line COLUMN")]
-    [InlineData("  title\n", "SR110", "write: title \"WHAT IT SAYS\"")]
-    [InlineData("  title 検量線\n", "SR110", "write what it says in quotes: title \"検量線\"")]
+    [InlineData("  xlabel\n", "SR110", "write: xlabel \"WHAT IT SAYS\"")]
+    [InlineData("  title \"検量線\"\n", "SR110", "unknown keyword 'title' under chart")]
     [InlineData("  xlabel 濃度 / mg/L\n", "SR110", "write what it says in quotes: xlabel \"濃度 / mg/L\"")]
     public void What_cannot_be_drawn_is_said(string lines, string code, string says)
     {

@@ -197,8 +197,11 @@ public class UnitsSaidTests
         // A formula that goes on over the next line with no bracket open: said under the line that was to go on.
         Assert.Contains("a line goes on over the next only where it ends with a bracket open", Said(Book("table t\n  col a : int\n  col b = a +\n      a\n  - 1\n")));
         Assert.DoesNotContain("goes on over the next", Said(Book("table t\n  col a : int\n  colour b\n  - 1\n")));
-        // A chart's title on its first line, as a page's is.
-        Assert.Contains("what it is called in place of its name is a line under it too, `title \"…\"`", Said(Book("table t\n  key k\n  col a : int\n  - x, 1\nchart c \"題\" from t\n  kind bar\n  y a\n")));
+        // A chart's title on its first line, as a page's is: so it is written (DESIGN.md §11.505).
+        var titled = Book("table t\n  key k\n  col a : int\n  - x, 1\nchart c \"題 from here\" from t\n  kind bar\n  y a\n");
+        Assert.Empty(titled.Diagnostics);
+        Assert.Equal(("c", "題 from here", "t"), (titled.Charts[0].Name, titled.Charts[0].Title, titled.Charts[0].Source));
+        Assert.Contains("write: chart NAME from TABLE (chart NAME \"TITLE\" from TABLE", Said(Book("table t\n  key k\n  col a : int\n  - x, 1\nchart c \"題\"\n  kind bar\n  y a\n")));
         // A text refused that is kept says one thing of what to send next, not two.
         var path = Path.Combine(TestDirs.New(), "new.soro");
         var (ok, said) = BookWriter.Propose(path, "table x from\n" + string.Concat(Enumerable.Repeat("// a line\n", 20)), null, 5);

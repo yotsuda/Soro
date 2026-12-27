@@ -20,9 +20,14 @@
       }
     },
     {
-      "comment": "scenario NAME \"LABEL\", test NAME \"WORDS\": the name; its words are a text in quotes, as anywhere",
-      "match": "^(scenario|test)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?=\\s+[\"`])",
+      "comment": "scenario NAME \"LABEL\", test NAME \"WORDS\", chart NAME \"TITLE\" from TABLE: the name; its words are a text in quotes, as anywhere",
+      "match": "^(scenario|test|chart)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)(?=\\s+[\"`])",
       "captures": { "1": { "name": "keyword.control.soro" }, "2": { "name": "entity.name.type.soro" } }
+    },
+    {
+      "comment": "chart NAME \"TITLE\" from TABLE: what follows the title",
+      "match": "(?<=[\"`])\\s+(from)\\s+([\\p{L}_][\\p{L}\\p{N}_]*)\\s*(?=//|$)",
+      "captures": { "1": { "name": "keyword.control.soro" }, "2": { "name": "string.unquoted.soro" } }
     },
     {
       "comment": "table NAME from \"FILE.csv\" | table NAME from TABLE | pivot NAME from TABLE",
@@ -74,7 +79,7 @@
       }
     },
     {
-      "match": "^\\s*(check|warn|unit|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|each|range|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|written|times|spans|holidays|weekend|day|filename|format|pattern|find|level|by|start|end|run|gap|time|x|y|line|fit|weight|through\\s+origin|title|xlabel|ylabel|xmin|ymin|xlog|ylog|error|bins|legend|exclude|places|sig|except|same|of)\\b",
+      "match": "^\\s*(check|warn|unit|key|total|rows|cell|across|kind|show|hide|where|sort|join|left\\s+join|full\\s+join|widths|each|range|names|stripes|colors|style|vary|maximize|minimize|subject\\s+to|given|expect|readonly|mark|mask|top|lines|rest|zone|written|times|spans|holidays|weekend|day|filename|format|pattern|find|level|by|start|end|run|gap|time|x|y|line|fit|weight|through\\s+origin|xlabel|ylabel|xmin|ymin|xlog|ylog|error|bins|legend|exclude|places|sig|except|same|of)\\b",
       "captures": { "1": { "name": "keyword.control.soro" } }
     },
     {

@@ -16669,7 +16669,7 @@ chart years from byYear
 | `col b : 円 = a * 2` | 「'円 = a * 2' is not a unit」 | 「a calculated column's type stands after its formula: col b = a * 2 : 円」 |
 | `subset` の下の `note` | 列の添え書きとして読み直され「write: col NAME : TYPE, or …」 | subset であること、言うのは名前と条件（と `//`）であること |
 | 括弧なしで次の行へ続けた式（`col b = a +` と、その下の `a`） | 「the expression ends too early」と「unknown keyword 'a' under table (…)」 | 2 つ目の文の終わりに、続くのは括弧が開いた行だけであること（字下げが 4 以上の知らない語のとき） |
-| `chart c "題" from t` | 「write: chart NAME from TABLE…」 | それに、題は下の `title "…"` であること |
+| `chart c "題" from t` | 「write: chart NAME from TABLE…」 | （この節では題は下の `title "…"` と言うようにした。§11.505 で、この書き方そのものを文法にした） |
 | `3人月 in 円`、`80万円/人月 in 円/人日`（換算の無い単位） | 「unit 円 = 20人日」（どの 2 つの単位でも同じ行。両方が持つ 円 を名指した） | 尋ねた 2 つの単位で、片方だけが持つ単位について「unit 人月 = <how many>人日」 |
 | `unit 人月 = 20人日`（人日 が未宣言） | 「did you mean '人月'?.」（自分の行の単位を勧め、`?.`） | 自分は勧めない。問いの後ろに点を打たない |
 | `x in ドル` | 「unknown unit 'ドル' in 'ドル'」 | 「unknown unit 'ドル'」 |
@@ -16684,7 +16684,7 @@ chart years from byYear
 
 | 見たもの | 理由 |
 |---|---|
-| chart の題だけ `title "…"` の行で、page・test・scenario・check は名前の後ろの `"…"` | 一貫していない継ぎ目として残る。chart は `xlabel`・`ylabel`・`legend` と並ぶ行なので今の形にも筋はある。揃えるなら `chart NAME "TITLE" from TABLE` にして `title` を消す（補完・`soro/chart/set`・見本・手引きも）: 利用者と決める |
+| chart の題だけ `title "…"` の行で、page・test・scenario・check は名前の後ろの `"…"` | 一貫していない継ぎ目。利用者が「揃えて」と決め、§11.505 で揃えた |
 | `subset` の下の `note` を受ける | 受けるなら見せる所（`soro_readBook` の subset の行、プレビュー）も要る。求められてから |
 | `{{ solve NAME }}` の `1,000,000 円 ✓` | ✓ は「条件が成り立つ」で「最適」ではない（§11.496 が決めたとおり）。読み手には最適に見えうる: 手引きは言っている。試用で誤読が出たら、✓ の言葉を変える |
 | `countn(x)` に「did you mean count?」と fix | 古い名前を見分ける枝は足さない（§11.288 の線引き）。ただし fix が意味を変える（数の個数 → 行の数）: 近い名前の勧めを、前方一致（`countNumbers`）も見る形にするかは別に決める |
@@ -16693,4 +16693,24 @@ chart years from byYear
 | ファイルが無い表に `hidden col x?` だけのとき「SR205 line 0」 | 無いファイルの後の連鎖。場所が 0 |
 
 **実装の見立て**: 新しい文法は、既存の 1 か所に寄せて作ってある（重みは `Arg` の中、単位は事実 `UnitsSaid`、値の型は列と同じ `Typed`、複数行の文は 1 行にした本文）。この回に当てた 50 余りの書き方で、計算の誤りと黙って違う意味になるものは見つからなかった。見つけたのは断りの文と、手引き・説明の古い 3 か所（置き場所を変えたときの字の探し漏れ）。**文法の語の置き場所や名前を変えたら、手引き・道具の説明（`BookTools` の `Description`、CLI の文）も字で探す**（§11.291 の「見本も字で探す」と同じ）。
+
+
+### 11.505 chart の題も、名前の後ろの引用符（2026-12-27、利用者が決めた）
+
+§11.504 が残した継ぎ目。§11.491 で「名前で引き、題で見せる」を test・scenario・page に入れたとき、chart だけが下の行の `title "…"` のままだった。利用者:「chart の題も揃えて」。
+
+```soro
+chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ 検量線の図 }}`）。図の上に出るのは題
+  kind scatter
+  x 濃度
+  y 吸光度
+  xlabel "濃度 / mg/L"
+```
+
+- **書き方**: `chart NAME from TABLE`、`chart NAME "TITLE" from TABLE`。読む所は test・scenario・page と同じ `BookParser.Named`（名前、その後ろの引用符の言葉、残り）。題の中の `from` は言葉（`"題 from here"`）。
+- **`title "…"` の行は消した**（書き方を 2 つにしない）。chart の下の語ではなくなり、「unknown keyword 'title' under chart (…)」。古い形を見分けて言い直す枝は足していない（§11.288 の線引き）。`xlabel`・`ylabel`・`legend` は軸と系列の言葉で、下の行のまま。
+- 意味は前と同じ: 図の上に名前の代わりに立つ（`ChartDecl.Title`。プレビュー、絵、書き出し）。引くのは名前。題を変えると図は作り直す（緑に `d.Title` が前からある）。
+- **揃ったもの**: 名前の後ろの引用符の言葉 = 見せるときの言葉、が test・scenario・page・check・chart で 1 つ。`book "TITLE"` は名前を持たない（本は 1 つ）。table・pivot・pair・view・fit はタブに名前で出て、添え書きは `note`。
+- 直した所: パーサー（chart の頭と下の語）、補完（chart の下の語から `title`、引用符を取る語の一覧。図の元の表は「行の最後の語」で探す: 題が間に入っても補完が列を出す）、色（`chart NAME "…"` の名前、題の後ろの `from TABLE`。下の語の一覧から `title`）、見本 `samples/measure`、手引き（行の表と 6 章）、検査（`ChartPlacesTests`・`FitTests`・`TakenFromTheVersionBeforeTests`・`CompletionAuditTests`・`UnitsSaidTests`）。言語サーバーの図の操作（`soro/chart/set`・`look`）は頭の行を `^chart\s+名前(\s|$)` で探すので、そのまま働く。
+- **読めなくなる本**: chart の下に `title "…"` を書いた本（頭の行へ）。
 

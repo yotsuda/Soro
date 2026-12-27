@@ -49,20 +49,18 @@ pivot 試料別 from 測定
 
 check 検量線.r > 0.999
 
-chart 検量線の図 from 標準液
+chart 検量線の図 "検量線" from 標準液
   kind scatter
   x 濃度
   y 吸光度
   fit 検量線
-  title "検量線"
   xlabel "濃度 / mg/L"
 
-chart 振り子の図 from 振り子
+chart 振り子の図 "T² と L" from 振り子
   kind scatter
   x L
   y 周期二乗
   fit 直線
-  title "T² と L"
   xlabel "L / m"
   ylabel "T² / s²"
 

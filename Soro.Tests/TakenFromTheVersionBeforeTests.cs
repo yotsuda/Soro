@@ -275,7 +275,7 @@ public class TakenFromTheVersionBeforeTests
           - b, 2, 20, 2
           - c, 3, 40, 3
 
-        chart points from m
+        chart points "the points" from m
           kind scatter
           x x
           y y
@@ -283,7 +283,7 @@ public class TakenFromTheVersionBeforeTests
           xlog
           ylog
           xmin 0
-          title "points"
+          xlabel "x"
 
         chart spread from m
           kind hist

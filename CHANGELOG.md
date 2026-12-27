@@ -20,13 +20,16 @@ takes the zone written after it, a text with a quote in it stands between backqu
 begins with `of`, whether a cell holds nothing is asked with `is empty`, `note` and `book` take their words in quotes,
 a condition by a name is a `subset`, a file stands in quotes (a name alone is a table), a unit is said before it is
 written (`unit 円`), how the whole book is stands under `book`, a test has a name before its words, and a chart
-says its kind and its columns. Some answers change without a word: see
+says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A chart's title stands after its name: `chart curveChart "Calibration curve" from curve`** (DESIGN
+  §11.505), as a page's, a test's and a scenario's words do: called by its name, shown by its title. It was a line
+  under the chart, `title "…"`, which is no line of a chart now.
 - `[books]` **What is written where it does not stand is said with where it does** (DESIGN §11.504: books written
   from the guide alone after the review of the grammar). A type before the formula (`value budget : 円 = 450万円`,
   `col b : 円 = a * 2`) was "is not a name" and "is not a unit"; a `note` under a `subset` was told how a `col` is
-  written; a formula that goes on over the next line with no bracket open, a chart's title on its first line, two
+  written; a formula that goes on over the next line with no bracket open, two
   units no line turns into one another (it said `unit 円 = 20人日` whatever the two were), and a long text refused
   (told both to send it whole again and to fix it by `edits`) each say the one thing to write. The guide has `y *`,
   and says `mask secrets` for logs stands under `book`; `in` of a question takes a test by its name.

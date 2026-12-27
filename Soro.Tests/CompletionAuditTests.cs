@@ -354,7 +354,7 @@ public class CompletionAuditTests
         }
         Assert.Equal("standard soft sharp fine", await Offered("book \"Looks\"\n  style "));
         Assert.StartsWith("standard paper field classic calm vivid ocean", await Offered(book + "chart c from byKind\n  kind bar\n  colors "));
-        Assert.Equal("kind x y by line fit error title xlabel ylabel xmin ymin xlog ylog bins legend colors style note about", await Offered(book + "chart c from byKind\n  "));
+        Assert.Equal("kind x y by line fit error xlabel ylabel xmin ymin xlog ylog bins legend colors style note about", await Offered(book + "chart c from byKind\n  "));
         Assert.Equal("bar barh stack hist line area scatter pie", await Offered(book + "chart c from byKind\n  kind "));
     }
 

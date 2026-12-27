@@ -2975,7 +2975,12 @@ public class LspTests
             await Task.Delay(600);
             while (client.Previews.TryTake(out _)) { }
             await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version = 2 }, contentChanges = new[] { new { text = book.Replace("250円", "999円") } } });
-            Assert.Contains("999", Take(client.Previews).GetRawText());
+            // (The preview of the version typed: one of the version before, made for the data after its pause, may come
+            // later than the 600 ms waited above when every other test runs beside this one, and was taken for it once
+            // in a whole run. 2026-12-27.)
+            var shown = Take(client.Previews);
+            while (shown.GetProperty("version").GetInt32() < 2) shown = Take(client.Previews);
+            Assert.Contains("999", shown.GetRawText());
             var lenses = await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/codeLens", new { textDocument = new { uri } });
             Assert.NotEqual(0, lenses.GetArrayLength());
         }

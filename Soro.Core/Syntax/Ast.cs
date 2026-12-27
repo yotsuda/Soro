@@ -1060,7 +1060,7 @@ public sealed class ChartDecl(string name, string source, Statement at)
     public List<string> Lines { get; } = [];
     /// <summary>`fit 検量線` under a `kind scatter`: the fits whose lines are drawn through the points. DESIGN.md §11.188.</summary>
     public List<string> Fits { get; } = [];
-    /// <summary>`title "…"`, `xlabel "…"`, `ylabel "…"`: what stands over the chart in place of its name, along its bottom and up its side.</summary>
+    /// <summary>`chart NAME "TITLE" from …`, `xlabel "…"`, `ylabel "…"`: what stands over the chart in place of its name, along its bottom and up its side.</summary>
     public string? Title { get; set; }
     public string? XLabel { get; set; }
     public string? YLabel { get; set; }

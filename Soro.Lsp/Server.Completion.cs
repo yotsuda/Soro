@@ -129,7 +129,7 @@ public sealed partial class Server
         ["fine"] = "thin and bare: thin bars, a thin line, no lines across",
     };
     static readonly (string Word, string For)[] ChartWords = [("kind", "what is drawn: bar, barh, stack, hist, line, area, scatter or pie (a chart says one)"), ("x", "what it is drawn along: the column whose values stand along the bottom (left out: what the key says a row is)"), ("y", "the numbers it draws: one column or several (a chart names them)"), ("by", "a series for each value of this column"),
-        ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit curve)"), ("error", "error COLUMN, …: how far each value of `y` may be off, a column for each in its order: a bar through each value"), ("title", "title \"…\": what stands over the chart in place of its name"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (conc / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("xmin", "xmin 0: where the bottom begins at most (along a column of numbers, or of a histogram)"), ("ymin", "ymin 0: where the side begins at most"), ("xlog", "xlog: the bottom in powers of ten (1, 10, 100 as far apart; along a column of numbers)"), ("ylog", "ylog: the side in powers of ten (of a line or a scatter)"), ("bins", "bins 0.05s: how wide each bin of a `kind hist` is (left out: a width found from the values)"), ("legend", "legend \"…\", \"…\": what each thing drawn is called, in the order drawn"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
+        ("line", "under `kind scatter`: the columns drawn as a line through the points"), ("fit", "under `kind scatter`: the line of a fit through the points (fit curve)"), ("error", "error COLUMN, …: how far each value of `y` may be off, a column for each in its order: a bar through each value"), ("xlabel", "xlabel \"…\": what is along the bottom, in words (conc / mg/L)"), ("ylabel", "ylabel \"…\": what is up the side, in words"), ("xmin", "xmin 0: where the bottom begins at most (along a column of numbers, or of a histogram)"), ("ymin", "ymin 0: where the side begins at most"), ("xlog", "xlog: the bottom in powers of ten (1, 10, 100 as far apart; along a column of numbers)"), ("ylog", "ylog: the side in powers of ten (of a line or a scatter)"), ("bins", "bins 0.05s: how wide each bin of a `kind hist` is (left out: a width found from the values)"), ("legend", "legend \"…\", \"…\": what each thing drawn is called, in the order drawn"), ("colors", "the colors of this chart, when not the book's"), ("style", "the shapes of this chart, when not the book's"), ("note", "what the chart is")];
     // Under `book`: how the whole book is.
     static readonly (string Word, string For)[] BookWords =
     [
@@ -321,7 +321,7 @@ public sealed partial class Server
     }
 
     // The words whose line says something in words, in quotes: `note "…"`, `book "…"`, `title "…"` (BookParser.Said).
-    static readonly HashSet<string> TakesWords = ["note", "book", "title", "xlabel", "ylabel"];
+    static readonly HashSet<string> TakesWords = ["note", "book", "xlabel", "ylabel"];
     static readonly HashSet<string> TakeColumns = ["col", "key", "total", "show", "hide", "sort", "rows", "across", "by", "same", "x", "y", "except", "same", "given"];
 
     /// <summary>
@@ -486,7 +486,8 @@ public sealed partial class Server
         TableData? Source() => kind switch
         {
             "pivot" or "pair" => table?.Decl.SourceTable is { } s ? book!.FindTable(s) : null,
-            "view" or "chart" or "fit" => block.Length > 3 ? book?.FindTable(block[3]) : null,
+            // (The table is the line's last word: a chart's title in quotes may stand between its name and `from`.)
+            "view" or "chart" or "fit" => block.Length > 3 ? book?.FindTable(block[^1]) : null,
             _ => table,
         };
 

@@ -308,7 +308,7 @@ public class FitTests
     [Fact]
     public void A_fit_follows_the_rows_it_is_made_of_and_stays_when_they_do()
     {
-        string book = Points + "value 傾き = 線.slope\nvalue 別のこと = 1\nchart 図 from 点\n  kind scatter\n  x x\n  y y\n  fit 線\n  title \"前\"\n";
+        string book = Points + "value 傾き = 線.slope\nvalue 別のこと = 1\nchart 図 \"前\" from 点\n  kind scatter\n  x x\n  y y\n  fit 線\n";
         var dir = TestDirs.New();
         var before = new Workbook(book, dir);
         // (Another line of the book changed: the fit is the one made before, and so is what reads it.)
@@ -331,7 +331,7 @@ public class FitTests
         Assert.DoesNotContain(back.Diagnostics, d => d.Severity == Severity.Error);
         Near(2.8, V(back, "傾き"));
         // (What a chart says over itself is of what it is made from: a title changed is a chart made again.)
-        var titled = new Workbook(changed.Replace("title \"前\"", "title \"後\""), dir, previous: back);
+        var titled = new Workbook(changed.Replace("chart 図 \"前\"", "chart 図 \"後\""), dir, previous: back);
         Assert.Equal("後", titled.Charts[0].Title);
     }
 }

@@ -1306,10 +1306,11 @@ public static partial class BookParser
                             break;
                         // (In quotes, as every text a line says beside its word is: `legend`, `times`, a check's label. Written
                         // bare it was read too, the quotes of one way the text of the other. DESIGN.md §11.285.)
-                        case "title" or "xlabel" or "ylabel":
+                        // (What the chart is called stands after its name on its first line, as a page's does: §11.505.)
+                        case "xlabel" or "ylabel":
                         {
                             string said = Said(keyword, rest);
-                            if (keyword == "title") chart.Title = said; else if (keyword == "xlabel") chart.XLabel = said; else chart.YLabel = said;
+                            if (keyword == "xlabel") chart.XLabel = said; else chart.YLabel = said;
                             break;
                         }
                         // (Where an axis begins: a line through the origin is shown to pass through it. Soro-Lab F0044.)
@@ -1362,7 +1363,7 @@ public static partial class BookParser
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
                             ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
-                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, title, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note, about)");
+                            : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note, about)");
                     }
                 }
                 else if (_current is FitDecl fit)
@@ -1829,14 +1830,17 @@ public static partial class BookParser
                     return fit;
                 }
 
-                // chart NAME from TABLE, and under it `kind bar` (bars when it says none), `y`, `x`, `by`: what a chart is is
-                // said under it, as what a pivot or a view is (DESIGN.md §11.96).
+                // chart NAME from TABLE, and under it `kind bar`, `y`, `x`, `by`: what a chart is is said under it, as what
+                // a pivot or a view is (DESIGN.md §11.96). What it is called where it is shown stands after its name, in
+                // quotes, as a page's, a test's and a scenario's does: chart NAME "TITLE" from TABLE. (It was a line under
+                // it, `title "…"`: the one thing called by a name and shown by words that said the words elsewhere.
+                // DESIGN.md §11.505.)
                 case "chart":
                 {
-                    var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: chart NAME from TABLE, and under it `kind bar` (or line, pie…) and `y COLUMN, …` (the numbers it draws)"
-                        + (rest.Contains('"') ? "; what it is called in place of its name is a line under it too, `title \"…\"`" : ""));
-                    var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), s);
+                    var (name, title, after) = Named(rest, "chart", "TITLE", "what it is called where it is shown", "after it `from TABLE`");
+                    var parts = after.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length != 2 || parts[0] != "from") throw new SyntaxException("write: chart NAME from TABLE (chart NAME \"TITLE\" from TABLE: what it is called where it is shown), and under it `kind bar` (or line, pie…) and `y COLUMN, …` (the numbers it draws)");
+                    var chart = new ChartDecl(name, RequireName(parts[1]), s) { Title = title };
                     book.Charts.Add(chart);
                     return chart;
                 }
