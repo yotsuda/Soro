@@ -16878,3 +16878,27 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 
 **検査**: `ExportTests.The_least_of_texts_is_written_as_a_value_and_of_no_numbers_as_nothing`、式の期待 4 か所（`ExportTests`・`JsonRowsTests`）、`TypeOfAValueTests` 5 通り（直す前の核で 2 通りが落ちることを見た）、`ScalingProbeTests` の 2 行。実物の Excel: スクラッチの本 4 冊（`held`・`spans`・`least`・`row`）と見本 25 冊。
 
+### 11.512 `percentile` を Excel の式で書く。残りの集計と fit を実物の Excel と突き合わせた（2026-12-27）
+
+§11.511 の後に当てていなかったもの（`rank`・`cumsum`・`prev`・`next`・`last N`・`percentile`・条件つきの `countDistinct`・`fit` の部分）を、同じ当て方（`tools/Check-Xlsx.ps1`、数・一部が空・全部が空・日付・時間の長さ・%・文字の列）で実物の Excel に当てた。**式で書かれる 112 個は全部一致**（`rank` は `by`・`desc`・空・時間の長さ・日付・%、`countDistinct` は列・`where`・`same`・ピボット・0 個、`fit` は `SLOPE`・`INTERCEPT`・`CORREL`・`RSQ`・`LINEST`・原点を通る線・`.at`・`.xAt`・行の上の残差）。食い違いは無かった。
+
+その横で見たこと: **`percentile` だけが、値を 1 つ選ぶ集計の中で、いつも値で書かれていた**（「'percentile' has no formula here」）。`median` は式（`MEDIAN`、条件つきは `MEDIAN(IF(…))` の配列の式）なのに、同じ形で書ける `percentile` は書いていなかった。本の `percentile` は初めから Excel の `PERCENTILE.INC` と同じ決まり（§11.99）なので、式にしない理由が無い。Excel へ渡す本は「結果でなく式」が約束で、P95 はログの本でいちばんよく書かれる数の 1 つ。
+
+| 書き方 | 前 | 今 |
+|---|---|---|
+| `percentile(t.ms, 95%)` | 値と注 | `IF(COUNT(t[ms])=0,"",PERCENTILE(t[ms],0.95))`（数が無ければ空: `median` と同じ形） |
+| `percentile(t.ms where grp = "q", 50%)`、`percentile(ms same grp, 50%)`、ピボットの `col`・`cell` | 値と注 | `IF(SUMPRODUCT(条件*(範囲<>""))=0,"",PERCENTILE(IF(条件*(範囲<>""),範囲),0.5))`（配列の式） |
+| `percentile(ms same grp, this.share)` | 値と注 | 割合はその行の式（`t[[#This Row],[share]]`） |
+
+- 関数の名前は `PERCENTILE`（`PERCENTILE.INC` と同じ計算。新しい名前はファイルに印が要る: `STDEV` と同じ扱い）。
+- 割合の式は、集計の中の式として読む（`Scope` は集計の内側: 尋ねる行の列は `this.share`。本の読み方と同じ）。
+- 時間の長さの列は、`median` と同じに長さとして見せる（`TimeOf` に 1 行）。本は ticks に切り捨て、Excel は日の小数: 突き合わせの幅の中で一致した。
+- 本が誤りと言うセル（日付・文字の列の `percentile` は SR303）は、ほかの集計と同じに式で書き、注が「Excel calculates it anyway」と言う（§11.207）。
+- `fit` の `by` の線の部分（`byDev["a"].slope`）は前から値。その注が「'byDev' is a fit: one of its parts is written in a formula (`byDev.slope`)」と、書いてあるとおりのことを勧めていた → 「the fit 'byDev' is a line for each value of a column, which Excel's functions do not find」。
+
+**式にしていないもの（今のまま、注が言う）**: `cumsum`・`prev`・`next`・`last N`（行の順）、文字で並べる `rank`、`fit` の `where`・`weight`・`by`・空のセル・式の x と y、`xAtError`、式の `countDistinct`（`countDistinct(t.day.month)`）。
+
+**答えが変わる本**: 無い（本の答えは同じ。Excel のブックの `percentile` のセルが値から式になる）。
+
+**検査**: `ExportTests.A_percentile_is_written_as_a_formula`。実物の Excel: スクラッチの本 2 冊（`win`: 159 個の式で、食い違う 1 つは本が SR303 の日付の `percentile`。`pct`: 33 個で、食い違う 5 つは本が SR303 の文字の `percentile`）と見本 25 冊（全部一致・修復なし）。
+

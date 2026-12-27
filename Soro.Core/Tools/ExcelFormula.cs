@@ -293,6 +293,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case CallExpr c when !c.IsAggregate && c.Name is "abs" or "round" or "floor" or "ceil" && c.Args.Count >= 1: return TimeOf(c.Args[0], s);
             // (What adds up or picks among the cells of a column is what they are: seconds, lengths of time, times.)
             case CallExpr { IsAggregate: true, Name: "sum" or "avg" or "min" or "max" or "median", Arg: { } of, Args.Count: 0 }: return TimeOf(of, s);
+            case CallExpr { IsAggregate: true, Name: "percentile", Arg: { } of, Args.Count: 1 }: return TimeOf(of, s);
             // (`avg(X weight W)`: what the values are, whatever they are weighed by.)
             case CallExpr { Name: ExprParser.Weighted, Args: [var averaged, _] }: return TimeOf(averaged, s);
             case CallExpr { Name: "if" } c when c.Args.Count >= 3 && c.Args.Count % 2 == 1:
@@ -1180,6 +1181,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // 検量線.slope: a part of a fit, as Excel's own functions find it.
         else if (wb.Fits.FirstOrDefault(f => f.Name == head) is { } fit)
         {
+            // (`byDevice["A"].slope`: the note said to write a part of it, which is what stands there.)
+            if (fit.By.Count > 0) throw No($"the fit '{fit.Name}' is a line for each value of a column, which Excel's functions do not find");
             if (p.Segs is not [_, NameSeg part]) throw No($"'{head}' is a fit: one of its parts is written in a formula (`{head}.slope`)");
             return (FitPart(fit, part.Name), null, null, false);
         }
@@ -1380,6 +1383,17 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
         // (COUNTIF reads what it looks for, "01" as the number 1 and ">5" as a condition: of such texts, the way of a condition.)
         if (read && conditions.Count == 0) conditions.Add($"({range}<>\"\")");
+
+        // `percentile(c, 95%)`: PERCENTILE, which is PERCENTILE.INC by the name it always had; the part of a hundred
+        // is a formula of the row that asks. (Of no number at all the book says nothing, and PERCENTILE an error.)
+        if (c.Name == "percentile")
+        {
+            if (c.Args.Count != 1) throw No("'percentile' needs the part of a hundred after the column");
+            string part = Expr(c.Args[0], inner);
+            if (conditions.Count == 0) return $"IF(COUNT({range})=0,\"\",PERCENTILE({range},{part}))";
+            string kept = string.Join("*", conditions);
+            return Entered($"IF(SUMPRODUCT({kept}*({range}<>\"\"))=0,\"\",PERCENTILE(IF({kept}*({range}<>\"\"),{range}),{part}))");
+        }
 
         var table = tableName(source);
         if (conditions.Count == 0)

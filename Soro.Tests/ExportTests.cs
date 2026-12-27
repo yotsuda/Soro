@@ -86,6 +86,24 @@ public class ExportTests
         Assert.Equal("IF(COUNT(残り[n])=0,\"\",MIN(残り[n]))", some["B3"]);
     }
 
+    // `percentile(c, 95%)` is Excel's PERCENTILE (it was written as its value: "has no formula here"), the rows it is of
+    // picked as MEDIAN's are, and the part of a hundred a formula of the row that asks (DESIGN.md §11.512).
+    [Fact]
+    public void A_percentile_is_written_as_a_formula()
+    {
+        const string Book = "table t\n  key id\n  col n\n  col grp\n  col share : %\n  col own = percentile(n same grp, this.share)\n  - 1, 5, p, 50%\n  - 2, 7, p, 90%\n\n"
+            + "pivot p from t\n  rows grp\n  col mid = percentile(n, 50%)\n\n"
+            + "value p95 = percentile(t.n, 95%)\nvalue kept = percentile(t.n where grp = \"p\", 50%)\n";
+        var (result, parts) = ExportBook(Book);
+        var values = Formulas(Sheet(parts, "values"));
+        Assert.Equal("IF(COUNT(t[n])=0,\"\",PERCENTILE(t[n],0.95))", values["B2"]);
+        Assert.StartsWith("IF(SUMPRODUCT(", values["B3"]);
+        Assert.EndsWith("*(t[n]<>\"\"),t[n]),0.5))", values["B3"]);
+        Assert.Contains(Formulas(Sheet(parts, "t")).Values, f => f.Contains("PERCENTILE(IF((t[grp]=t[[#This Row],[grp]])*(t[n]<>\"\"),t[n]),t[[#This Row],[share]])"));
+        Assert.Contains(Formulas(Sheet(parts, "p")).Values, f => f.Contains("PERCENTILE(IF("));
+        Assert.DoesNotContain(result.Notes, n => n.Contains("percentile"));
+    }
+
     // The least and the most of texts are the book's alone (MIN of them is 0 in Excel), and of a column with no number
     // in it the book says nothing, where MIN and MAX said 0 and MEDIAN an error (DESIGN.md §11.511).
     [Fact]
