@@ -23,6 +23,16 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **What is wrong within a statement written over several lines is said where it stands** (DESIGN §11.508):
+  on the line its letters are on and at them (`line 7 col 10`), where it was said on the statement's first line by its
+  place in the statement on one line; a bracket never closed, at the end of its last line. **Refused now**: a second
+  `note` under one thing (a table, a column, a subset, a chart, a fit, a view, a scenario, a test, a solve, the book):
+  it took the place of the first without a word, and under a subset, of the table's own. `avg(x weight w)` says of
+  what it does not take what `avg(x)` says. The label `"合計は 1000 円"` over `total = 1000円` is no longer told that
+  it types 1000 of the data (SR290 took only the units of time for a number the formula writes). `5コマ > 3h` of a
+  unit that is so much time (`unit コマ = 90min`) is told `(5コマ in min)`, and `12h - 9h : コマ` is told `in コマ`.
+  In the editor: the light bulb that makes a condition a subset, and the hover of a formula, on the lines a statement
+  goes on over too; what is offered on a line under one that opens a bracket of its own knows the whole statement.
 - `[books]` **A number turned into another unit comes out even where it is even** (DESIGN §11.507): `36km/h in m/s`
   was shown as 10 m/s and was not equal to `10m/s`, and so `1200円/ダース in 円/個` and any unit under the line that is
   so many of another by a number whose inverse is no decimal (60, 3600, 12, 7): it is multiplied first and divided
