@@ -45,11 +45,10 @@ Then read what the work in hand needs, when it needs it:
 3. **`soro_query` `all overview`**, before anything else is asked: who wrote and when, how often each
    writes and where it was silent for long against that (with the rows a silence stands between),
    the levels, the commonest kinds of row. Do not start from the levels. Where it says a kind of
-   row was "written only while another was silent", those rows may be that other being down (a
-   client that cannot connect), not a fault of their own: read them so before counting them as errors.
+   row was "written only while another was silent", those rows may be that other being down, not a fault of their own: read them so before counting them as errors.
 4. Then what the overview points at, by questions of your own: `all show count() by source, form =
    shape(firstLine(message))`, `all show earliest = min(time), latest = max(time), n = count() by source, writer, version`; a condition is a key
-   too, `by succeeded = message has "hr=0x0"` (true, false).
+   too, `by succeeded = message has "hr=0x0"`.
 5. What happened, as rows: a `pair` is a row for each thing that begins and ends. **How many times
    something failed, and when each was**: `pair episodes from failed` with `run began to ended gap 10min` under it (rows
    less than 10 minutes apart are one time), then `count(episodes)`, `episodes.ended.at` (its two ends are names of their own,
@@ -61,7 +60,7 @@ Then read what the work in hand needs, when it needs it:
    numbers and places are all quoted (`{{ NAME.time }}`, `{{ NAME.at }}`), none written by hand. How
    they are said, once under `book`: `times "yyyy-MM-dd HH:mm:ss"` for a time, `spans
    "d日h時間m分s秒"` for a length of time (19秒, 6日14時間: in the language of the page, its two largest parts,
-   the smaller rounded: 1:00:19 is 1時間; an answer says both). Where
+   the smaller rounded: 1:00:19 is 1時間). Where
    the finding is when, or where things gather, one chart of the pivot that shows it; where it is a
    row, none.
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (rows not in the order of
@@ -101,7 +100,8 @@ pair episodes from connectFailed
   col n = count()
 ````
 
-- A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave.
+- A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave;
+  a row two keep counts twice: the later says `and not connectFailed`.
   While `count(unsorted)` is not 0, look at them: `unsorted show time, message, at`. `marked`: its rows have a ★ in the
   preview, the few a reader is to look at (all of them, `logs marked`).
 - A condition reads `has` (in any case), `has any ("a", "b")`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's

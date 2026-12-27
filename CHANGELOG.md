@@ -37,6 +37,10 @@ says its kind and its columns, and its title after its name. Some answers change
   over, and what the later of the two writes, `and not pixelFormat`. Subsets without an `others` are conditions by a
   name and are told nothing. And some rows of a table written as a value, `value late = runs where …`, were
   "unexpected 'where'": told the subset to write under the table, and the count as a value.
+  Every pair of kinds that hold the same rows is said, with its rows and the first of them, and for each later kind
+  the line to write, `subset lost where … and not pixel and not js` (the 133rd reading, DESIGN §11.518: of four pairs
+  one was named and the others a number, and the book was read twice to find the last); written as said, each row is
+  left to the first kind that held it. The guide's first part of logs says it under its example.
 - `[books]` **What a refusal says of where to go** (the 131st reading, DESIGN §11.516): a line of a table written at
   the margin (`subset started from all where …`) was "unknown keyword"; it is told what it is a line of, and a subset
   the line to write under its table. One of two values written `a ? b : c` is told `if(CONDITION, A, B)`, and the pivot

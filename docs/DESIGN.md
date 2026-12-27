@@ -17052,3 +17052,29 @@ Soro-Lab `trials/r132_20261227`（`C:\Program Files (x86)\Steam\logs`、62 フ�
 
 **検査**: `OneHundredThirtySecondTimeTests` 4 件（書いて閉じていないログは、直す前の版で 1 行足した後の数が合わずに落ちる）。実物（スクラッチに写した r132 の本から `except "stats_log.txt"` と `and not pixelFormat` を外したもの、`soro-dev` と CLI）: inspect は 62 ファイルを全部読み「Not read」は無い、`count(rateLimited)` 46,587 は直接の数 46,592（15 秒後。ログは伸びている）と合う、SR329 は上の文で出る。
 
+### 11.518 133 回目の試用: SR329 は重なる対を全部、書く行と一緒に言う（2026-12-27）
+
+Soro-Lab `trials/r133_20261227`（`C:\Windows\Panther` の `setupact.log`、998,231 行。§11.517 までの MCP サーバーの最初の回）。断りは 0 回、手引きの読み直しは 0 回、情報 4 種（SR329・SR268・SR287・SR283）は返った文だけで直せている。5 つの答えは、Soro を使わない数え方（pwsh で 1 行ずつ）と全部一致。§11.517 の「見るもの」: フォルダの下書きに「empty」の誤りは無い（今の版でも見た: 開けない 5 つは「access denied」、空の 1 つは本当に空）、SR329 は要るときに出た。
+
+**1. SR329 が 2 巡かかった（直した）**
+
+- 起きたこと: 種類の subset 6 つのうち 4 つの対が同じ行を持っていた。所見は行のいちばん多い対（`store` と `telemetry` の 10 行）だけを名指し、残りは「and 2 more pairs do so」と数だけ。読み手は残りを自分で探して直し、次の読みでもう 1 対（`boot` と `store` の 1 行）が出た。
+- 直し: **重なる対を全部言う**（行の多い順に、対ごとに行の数と最初の行の場所。8 対まで、残りは数）。**後のほうの種類ごとに、書く行を 1 つずつ言う**（`subset lost where … and not pixel and not js`）。行は「最初に持った種類」と、後から持った種類の対で数えているので、言われた行を全部書けば、どの行も最初に持った種類だけに残る = 1 巡で和が合う。
+- 文（実物）: 「'store' and 'telemetry' both hold 10 rows of 'warnOrMore' (the first at setupact.log:242421), as do 'disk' and 'recovery' (4, the first at setupact.log:11326), 'recovery' and 'dism' (2, the first at setupact.log:8915), 'store' and 'boot' (1, the first at setupact.log:245220): beside `others unsorted` … their counts add up to 17 more than the rows they hold. Where a row is of one kind, the later of two says so: `subset boot where … and not store`, `subset telemetry where … and not store`, `subset recovery where … and not disk`, `subset dism where … and not recovery`; …」。対が 1 つのときの文は §11.517 のまま。
+- 実物で確かめた: r133 の本から `and not` を外した写し（スクラッチ）で上の文が出て、言われた 4 行を書くと SR329 は消え、種類の和は 5,487 行と合い、件数（boot 65、telemetry 223、recovery 24、dism 25）は読み手の本と同じ。
+
+**2. 手引き `tasks:logs` に 1 文**（§11.517 では足さなかった。2 回続けて、種類を並べた本が重なりを書いた）
+
+- 見本の下の「`others`, what the ones beside it leave」に続けて「a row two keep counts twice: the later says `and not connectFailed`」。上限 15,000 字のため、同じ長さを消した: 「(a client that cannot connect)」「; an answer says both」「(true, false)」。いま 14,996 字。
+
+**3. 黙って違う答えが 1 つ（直していない。読み手の条件）**
+
+- `mark noWinner = first(setupact where message has "No matching winner found")` が、ページの言う「Taking the first match」の行でなく、同じ語で始まる別の文（「Maybe null delta」）の行を引いた。断りも所見も検算も無く、feedback の前の数え直しで見つかった。条件を長くして直っている。
+- Soro が言えることは見つけていない: `has "語"` に当たる行の文がいくつかの形に分かれるのはふつうで（`has "error"`）、所見にすれば出すぎる。ページが場所を引く印（`{{ NAME.at }}`）の行を、引用の横に見せる形はありうるが、1 回目なので集めるだけにする。
+
+**集めるだけにしたもの**（文法の案は 10 回分ほどたまってから: r130 の項）
+
+- 種類を並べる書き方: r132・r133 の 2 回とも、並べた subset が重なり、`and not 先の名前` を足して直した。今の形は「重なってよい条件の名前」と「行の種類」を同じ `subset` で書き、後者だけ `and not` を手で書く。先に当たった種類が行を取る書き方（`others` の並びを最初から種類として読む語）は、書き方が 2 通りになるか、`others` の有無で `subset` の意味が黙って変わるかのどちらかになる: 今は所見と手引きで足り（r133 は 2 巡、この直しで 1 巡）、決めない。
+
+**検査**: `OneHundredThirtyThirdTimeTests` 1 件（4 つの対、3 つの種類が持つ行。言われた行を書くと所見が消え、和が行の数になる）。
+

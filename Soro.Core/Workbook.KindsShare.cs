@@ -6,12 +6,15 @@ namespace Soro;
 // kinds". Nothing keeps two of them from holding the same row: `subset pixelFormat where source = "cef" and message
 // has "Unsupported pixel format"` and, beside it, `subset cefOther where source = "cef"`, which holds every row of the
 // first. Each count was right, and the eleven added up to 1,389 more than the rows; it was found by adding them by
-// hand. Told where two of the kinds hold a row both, with how many, the first of them, and by how much the counts go
-// over; the later of the two says the row is not the other's, `and not pixelFormat`. Of subsets with an `others`
+// hand. Told where two of the kinds hold a row both, each such pair with how many and the first of them, and by how
+// much the counts go over; the later of two says the row is not the other's, `and not pixelFormat`. Of subsets with an `others`
 // alone: without one they are conditions by a name, and a row may well meet two. From the rows each subset keeps,
 // which are known: no cell is read for it. Soro-Lab r132, DESIGN.md §11.517. SR329.
 public sealed partial class Workbook
 {
+    /// <summary>How many pairs of kinds one SR329 names, each with its rows and its line; the rest are a number.</summary>
+    const int SaidPairs = 8;
+
     void SayKindsShare()
     {
         int told = 0;
@@ -41,14 +44,27 @@ public sealed partial class Workbook
                     }
                 }
                 if (shared.Count == 0 || told++ >= 3) continue;
-                var ((first, later), (rows, at)) = shared.OrderByDescending(s => s.Value.Rows).ThenBy(s => s.Key.Later).ThenBy(s => s.Key.First).First();
+                // Every pair is said, the one of the most rows first, and the line of each later kind: with one pair
+                // named and "3 more pairs do so" the others were found by a second reading of the book (Soro-Lab
+                // r133: four pairs, two rounds). A row three kinds hold is counted with the first of them and each
+                // later one, so the lines said leave every row to the first kind that holds it.
+                var pairs = shared.OrderByDescending(s => s.Value.Rows).ThenBy(s => s.Key.Later).ThenBy(s => s.Key.First).ToList();
+                var said = pairs.Take(SaidPairs).ToList();
+                var ((first, later), (rows, at)) = said[0];
                 string within = OuterOf(d, others) ?? d.Name;
                 var line = d.Cols.FirstOrDefault(c => c.Subset && c.Name == kinds[later].Name) ?? others;
+                string Place(int row) => PlaceName(source, row) is { } place ? $"the first at {place}" : "";
+                string more = string.Concat(said.Skip(1).Select(s =>
+                    $", '{kinds[s.Key.First].Name}' and '{kinds[s.Key.Later].Name}' ({string.Join(", ", new[] { s.Value.Rows.ToString("#,0"), Place(s.Value.At) }.Where(part => part != ""))})"));
+                var lines = said.GroupBy(s => s.Key.Later).OrderBy(g => g.Key)
+                    .Select(g => $"`subset {kinds[g.Key].Name} where … {string.Join(" ", g.OrderBy(s => s.Key.First).Select(s => $"and not {kinds[s.Key.First].Name}"))}`").ToList();
                 Say(new Diagnostic("SR329", Severity.Info,
-                    $"'{kinds[first].Name}' and '{kinds[later].Name}' both hold {(rows == 1 ? "a row" : $"{rows:#,0} rows")} of '{within}'{(PlaceName(source, at) is { } place ? $" (the first at {place})" : "")}"
-                    + (shared.Count > 1 ? $", and {shared.Count - 1} more {(shared.Count == 2 ? "pair does" : "pairs do")} so" : "")
+                    $"'{kinds[first].Name}' and '{kinds[later].Name}' both hold {(rows == 1 ? "a row" : $"{rows:#,0} rows")} of '{within}'{(Place(at) is { Length: > 0 } place ? $" ({place})" : "")}"
+                    + (more != "" ? $", as do{more[1..]}" : "")
+                    + (pairs.Count > said.Count ? $", and {pairs.Count - said.Count} more {(pairs.Count - said.Count == 1 ? "pair" : "pairs")}" : "")
                     + $": beside `others {others.Name}` they read as the kinds of those rows, each row of one, and their counts add up to {over:#,0} more than the rows they hold. "
-                    + $"Where a row is of one kind, the later of the two says so, `subset {kinds[later].Name} where … and not {kinds[first].Name}`; where it may be of both, the counts are not to be added", 0, d.Name, kinds[later].Name), line.At);
+                    + (lines.Count == 1 ? $"Where a row is of one kind, the later of the two says so, {lines[0]}" : $"Where a row is of one kind, the later of two says so: {string.Join(", ", lines)}")
+                    + "; where it may be of both, the counts are not to be added", 0, d.Name, kinds[later].Name), line.At);
             }
         }
 
