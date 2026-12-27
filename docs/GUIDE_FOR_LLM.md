@@ -204,7 +204,8 @@ Under `table`:
   compare a text as it is written: a cell that is the text but for the kind of a space is an error
   that says so, and `replace(COLUMN, " ", " ")` makes its spaces plain. `soro_inspectFile` says which
   lines or cells of a file hold such a space.
-- **Which file a row is of**, in a `col`: `file()`, `stem()` (no ending), `series()` (the
+- **Which file a row is of**, in a `col`: `file()` (two of one name: with their folders,
+  `Server1/Robot.log`, as `at` has it), `stem()` (no ending), `series()` (the
   log it is one of, less the day or number of a log written in turn: `Agent` of `Agent0.log`,
   `console_log` of `console_log.previous.txt`), `ext()`, `path()`, `folder()`, `folderPath()`
   (`folder(2)`: one up), `line()`, `lineCount()` (its line and those under it: `sum(lineCount())`

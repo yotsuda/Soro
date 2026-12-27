@@ -793,6 +793,9 @@ public sealed partial class Workbook
                 || Decl.Views.Any(v => v.Name == p.Name) || Decl.Charts.Any(c => c.Name == p.Name))
                 Error("SR202", $"'{p.Name}' is defined twice: a page needs a name no table, view, chart, value or other page has", p.At);
 
+        // (The files of all the tables, and by them the name of each: before any table is made. DESIGN.md §11.524.)
+        FindAllFiles();
+
         var inTime = new List<TableData>();
         // Tables that read a file or hold their own rows first, then the ones made from another table.
         foreach (var t in Tables.Where(t => t.Decl.SourceTable == null && t.Decl.Parts.Count == 0))
@@ -960,6 +963,7 @@ public sealed partial class Workbook
         SayFindsNothing();
         SayFindsNoRow();
         SayKindsShare();
+        SayFilesByNameAlone();
         SayEmptyAmong();
         SayMarkNowhere();
         SayTypedTimes();
@@ -1354,6 +1358,8 @@ public sealed partial class Workbook
             // without their day, its levels as written, and the lines under a row not into the column `rest` names.)
             Rest = d.Rest, Day = d.Day, DayAt = d.DayAt, Clocks = d.Clocks, Levels = d.Levels, Stamps = d.Stamps, Sections = d.Sections, Times = d.Times, Zone = d.Zone, ZoneLocal = d.ZoneLocal, WrittenBy = d.WrittenBy, WrittenByLocal = d.WrittenByLocal,
             FileName = d.FileName, FileNameAt = d.FileNameAt,
+            // (And what its `from` finds, said as the table's own is: FilesOf.)
+            MayBeAbsent = d.MayBeAbsent, Written = d.Written, Home = d.Home, Unread = d.Unread,
         };
         decl.Except.AddRange(d.Except);
         decl.Shape.AddRange(d.Shape.Where(s => !d.WhereLines.Contains(s) && s != d.SortAt && s != d.TopAt));
@@ -1392,8 +1398,7 @@ public sealed partial class Workbook
             TableData part;
             if (p.IsFile)
             {
-                part = new TableData(new TableDecl(p.Alias, p.At) { SourceFile = p.Source });
-                part.Decl.Shape.Add(p.At);
+                part = new TableData(PartOf(p));
                 Keyed(part, $"{t.Key}/part {p.Alias}");
                 part.PartAlias = p.Alias;
                 LoadCsv(part);

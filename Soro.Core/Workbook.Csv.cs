@@ -533,7 +533,78 @@ public sealed partial class Workbook
             Error("SR229", $"`lines` chooses the lines of a log (read by a `format`, a `pattern` or a `start`) or of rows of JSON: the rows of '{t.Name}', cut by {(t.Decl.Widths != null ? "`widths`" : "`range`")}, are chosen by a condition under it, `where …`", t.Decl.At, t.Name);
             return;
         }
-        var pattern = Expanded(t.Decl.SourceFile!);
+        var from = FilesOf(t.Decl, t.Name);
+        if (from.Wrong is var (code, message)) Error(code, message, t.Decl.At, t.Name);
+        if (from.Sampled is { } some) Sampled.Add(some);
+        if (from.Origin is { } none) { t.Origin = none; WithoutFiles(t); return; }
+        if (from.Wrong != null) return;
+        LoadFiles(t, from);
+    }
+
+    /// <summary>
+    /// What the `from` of a table that reads files finds: the parts written, the files it reads in their order (some of
+    /// them, of a book made with <see cref="SampleFiles"/>), each as its folder listed it, and what each pattern found.
+    /// <see cref="Wrong"/>: what is to be said of it at the table (a file that is not there, an archive that cannot be
+    /// read); <see cref="Origin"/>: it reads no file, and this is where its rows are from.
+    /// </summary>
+    sealed record FilesFound(string[] Parts, string[] Files, Dictionary<string, FileInfo> Listed, List<(string Pattern, string[] Found, bool Whole)> Listings)
+    {
+        public (string Code, string Message)? Wrong { get; init; }
+        public string? Origin { get; init; }
+        public string? Sampled { get; init; }
+    }
+
+    // What each `from` found, by what was asked: found once a book. Before any table is made, all of them are (AllFiles):
+    // the name a file is said by, `file()` and the place of a row, is by all the files the book reads (two of one name
+    // are said with their folders), and a table made before another would say it without the other's. DESIGN.md §11.524.
+    readonly Dictionary<string, FilesFound> _filesOf = [];
+
+    FilesFound FilesOf(TableDecl d, string name)
+    {
+        string key = string.Join('\u001f', [name, d.SourceFile, d.EachFile ? "each" : "", d.MayBeAbsent ? "?" : "", d.Pattern ?? "", d.Written ?? "", d.Home ?? "", .. d.Except]);
+        lock (_filesOf) if (_filesOf.TryGetValue(key, out var known)) return known;
+        var found = Find(d, name);
+        lock (_filesOf) return _filesOf.TryGetValue(key, out var other) ? other : _filesOf[key] = found;
+    }
+
+    // Whether a table that names files reads them at all: not when how its lines are read could not be read, or is said
+    // twice over (what LoadCsv says of it).
+    static bool ReadsFiles(TableDecl d) => d.SourceFile != null && !d.Unread;
+
+    /// <summary>
+    /// Finds the files of every table of the book that reads files, before any table is made, and with them the name each
+    /// file is said by (<see cref="FileName"/>): the same whichever table is made first.
+    /// </summary>
+    void FindAllFiles()
+    {
+        var all = new List<string>();
+        var seen = new HashSet<string>(PathComparer);
+        foreach (var d in Decl.Tables.Concat(Decl.TablesAsked))
+        {
+            if (ReadsFiles(d) && d.Parts.Count == 0) foreach (var f in FilesOf(d, d.Name).Files) if (seen.Add(f)) all.Add(f);
+            // (The files a table of several sources names: each read as a table of its own, Union.)
+            foreach (var p in d.Parts.Where(p => p.IsFile))
+                foreach (var f in FilesOf(PartOf(p), p.Alias).Files) if (seen.Add(f)) all.Add(f);
+        }
+        _allFiles = all;
+        // (What the names are by: the files that share a name, and the folder the book's files are in. All a cell that
+        // asked a file's name read of the others.)
+        _namesSaid = FilesDir + "\u001f" + string.Join('\u001f', all.GroupBy(f => Path.GetFileName(Packed.Shown(f)), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).SelectMany(g => g).Select(FullPath).Order(StringComparer.Ordinal));
+        _namesFact = Fact(FactKey.FileNames, "", _namesSaid);
+    }
+
+    // A file among the sources of a table of several, as a table of its own.
+    static TableDecl PartOf(PartDecl p)
+    {
+        var part = new TableDecl(p.Alias, p.At) { SourceFile = p.Source };
+        part.Shape.Add(p.At);
+        return part;
+    }
+
+    FilesFound Find(TableDecl d, string name)
+    {
+        var pattern = Expanded(d.SourceFile!);
         // One file, a pattern (`*.csv`), or several of either with commas between (`A.csv, B.csv`): read one after
         // another as one table, in the order they are written (the files of a pattern by their names). A file that is
         // named twice is read once. (A file whose own name has a comma in it is found as it is written.)
@@ -555,37 +626,33 @@ public sealed partial class Workbook
                 var folder = FolderOf(full)!;
                 lock (_listedFolders) _listedFolders.Add(folder);
                 FileInfo[] infos;
-                try { infos = FoundBy(t.Decl, full, folder); }
+                try { infos = FoundBy(d, full, folder); }
                 catch (InvalidDataException e)
                 {
                     // (An archive that cannot be read: said, as a file that cannot be. It is listed again when it changes.)
-                    Error("SR223", e.Message, t.Decl.At, t.Name);
-                    return;
+                    return new(parts, [], listed, listings) { Wrong = ("SR223", e.Message) };
                 }
                 foreach (var f in infos) listed[f.FullName] = f;
                 of = [.. infos.Select(f => f.FullName)];
                 // (But those the table leaves out, `except "cef_log*"`: by their names, as they are known: in the archive.)
-                if (t.Decl.Except.Count > 0)
+                if (d.Except.Count > 0)
                 {
-                    try { of = LeftAfter(t.Decl, folder, of, [t.Name]); }
+                    try { of = LeftAfter(d, folder, of, [name]); }
                     catch (InvalidDataException e)
                     {
-                        Error(e.Message.StartsWith('\'') ? "SR201" : "SR223", e.Message, t.Decl.At, t.Name);
                         // (Of no rows, with the columns its lines name: what reads them says nothing more of it.)
-                        t.Origin = $"{string.Join(", ", parts)} (no file)";
-                        WithoutFiles(t);
-                        return;
+                        return new(parts, [], listed, listings) { Wrong = (e.Message.StartsWith('\'') ? "SR201" : "SR223", e.Message), Origin = $"{string.Join(", ", parts)} (no file)" };
                     }
                 }
                 Array.Sort(of, StringComparer.Ordinal);
-                listings.Add((full, of, t.Decl.EachFile));
+                listings.Add((full, of, d.EachFile));
                 // (Read in the order of the names they are known by: of several zips, the folder each is unpacked into is
                 // named by a hash.)
                 if (of.Any(Packed.IsUnpacked)) of = [.. of.OrderBy(Packed.Shown, StringComparer.Ordinal)];
                 // (The files of a log by the times they begin, when each writes its day: a log written in turn, `Robot.log`,
                 // `Robot0.log`, `Robot1.log`, by its names was 12-08, 12-01, then the latest, and `first()` of it said
                 // 12-08 and `last()` 12-01. DESIGN.md §11.110.)
-                if (t.Decl.Pattern is { } reading && of.Length > 1 && of.Select(f => PatternRows.FirstTime(Listed(f), reading)).ToArray() is var begins && begins.All(b => b != null))
+                if (d.Pattern is { } reading && of.Length > 1 && of.Select(f => PatternRows.FirstTime(Listed(f), reading)).ToArray() is var begins && begins.All(b => b != null))
                     of = [.. of.Select((f, i) => (f, i)).OrderBy(x => begins[x.i]).Select(x => x.f)];
             }
             else of = File.Exists(full) ? [full] : [];
@@ -595,29 +662,26 @@ public sealed partial class Workbook
                 // has changed. A server that keeps the book went on saying "no file matches" of a file written since.)
                 lock (_foundNothing) _foundNothing.Add(full);
                 // (`table helm? from …`: files that may not be there are none, and that is nothing to say.)
-                if (t.Decl.MayBeAbsent) continue;
+                if (d.MayBeAbsent) continue;
                 // (Of a book used: as it writes it, and where its path led.)
-                Error("SR222", (t.Decl.Written is { } written ? $"no file matches '{written}' of {Path.GetFileName(t.Decl.Home)} (looked for {full.Replace('\\', '/')})"
-                    : $"no file matches '{part}' (looked in {FilesDir})")
-                    + $"; where a folder may well hold no such file (a kind of log a customer did not send), the table says so by a `?` after its name, `table {t.Name}? from …`, and is one of no rows then", t.Decl.At, t.Name);
-                t.Origin = $"{string.Join(", ", parts)} (no file)";
-                WithoutFiles(t);
-                return;
+                return new(parts, [], listed, listings)
+                {
+                    Wrong = ("SR222", (d.Written is { } written ? $"no file matches '{written}' of {Path.GetFileName(d.Home)} (looked for {full.Replace('\\', '/')})"
+                        : $"no file matches '{part}' (looked in {FilesDir})")
+                        + $"; where a folder may well hold no such file (a kind of log a customer did not send), the table says so by a `?` after its name, `table {name}? from …`, and is one of no rows then"),
+                    Origin = $"{string.Join(", ", parts)} (no file)",
+                };
             }
             // (A collection of a database that holds no document is no file of rows: no rows, and no columns but those the
             // table's lines name, as of files that are not there. DESIGN.md §11.317.)
             foreach (var file in of) if (seen.Add(file)) { if (Databases.Holds(file) && Listed(file).Length == 0) emptied = true; else found.Add(file); }
         }
-        if (found.Count == 0)
-        {
-            t.Origin = $"{string.Join(", ", parts)} ({(emptied ? "no rows" : "no file")})";
-            WithoutFiles(t);
-            return;
-        }
+        if (found.Count == 0) return new(parts, [], listed, listings) { Origin = $"{string.Join(", ", parts)} ({(emptied ? "no rows" : "no file")})" };
         string[] files = [.. found];
+        string? sampled = null;
         // (Files that are few bytes all told are read whole all the same: 0.5 MB of logs read 5 of 12 files, and the
         // numbers the book showed were not those its questions answered with. DESIGN.md §11.102.)
-        if (!t.Decl.EachFile && SampleFiles.Value is int sample && files.Length > sample && files.Sum(f => Listed(f).Length) > (SampleAbove.Value ?? 32L << 20))
+        if (!d.EachFile && SampleFiles.Value is int sample && files.Length > sample && files.Sum(f => Listed(f).Length) > (SampleAbove.Value ?? 32L << 20))
         {
             // Some of each kind: the largest file, then one from each folder in turn (the names alone would take the first
             // folder's, which may be the smallest), in the order of the files.
@@ -629,9 +693,17 @@ public sealed partial class Workbook
                 if (!folder.Any(chosen.Contains)) chosen.Add(folder.First());
             }
             foreach (var f in files) { if (chosen.Count >= sample) break; if (!chosen.Contains(f)) chosen.Add(f); }
-            Sampled.Add($"{t.Name}: {sample} of {files.Length:#,0} files ({chosen.Sum(f => sizes[f]) / 1048576.0:#,0.#} of {sizes.Values.Sum() / 1048576.0:#,0.#} MB: the largest, and one of each of the largest folders)");
+            sampled = ($"{name}: {sample} of {files.Length:#,0} files ({chosen.Sum(f => sizes[f]) / 1048576.0:#,0.#} of {sizes.Values.Sum() / 1048576.0:#,0.#} MB: the largest, and one of each of the largest folders)");
             files = [.. files.Where(chosen.Contains)];
         }
+        return new(parts, files, listed, listings) { Sampled = sampled };
+    }
+
+    // Reads the files a table's `from` found: their trees, and the rows of them.
+    void LoadFiles(TableData t, FilesFound from)
+    {
+        var (parts, files, listed, listings) = from;
+        FileInfo Listed(string file) => listed.TryGetValue(file, out var info) ? info : new FileInfo(file);
         // (Files named by a pattern: the pattern, and how many. A file outside the book's folder by its whole path, as a
         // pattern is: not a long ../../, DESIGN.md §11.101.)
         // (Of a book used, its files as that book writes them, and whose: `prices.csv (of shop.soro)`. DESIGN.md §11.232.)

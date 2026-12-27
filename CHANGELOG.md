@@ -23,6 +23,19 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **`file()` says two files of one name with their folders** (DESIGN §11.524). `file()` was the name alone,
+  so the `Robot.log` of two machines' folders were one file to `by file`, `same file`, `prev(… by file)` and
+  `countDistinct(file)` (73 files counted as 72), where the place of a row told them apart. It says a file as the place
+  does: by its name, or, when the book reads another file of that name, with as many of its folders as tell the two
+  apart (`Server1/Robot.log`); `at` is `file()`, `:`, `line()`. The name is by all the files the book reads, whichever
+  table reads them, and they are found before any table is made: a table made before another no longer says a place
+  without the other's files (`col place = at` read while the tables were made). A condition that compares with the
+  name alone, `file = "Robot.log"`, is told that it finds none of them, with what does (SR330). **Answers that change,
+  where nothing was said**: in a book that reads two files of one name, `file()` of their rows, and so the groups,
+  counts and rows before and after by it; `file = "NAME"` and `file starts "…"` of such a file hold for none of its
+  rows (said). A file whose name no other has is said as before. Found on the way: a table whose files may not be
+  there, `table helm? from …`, with a `where`, a `sort` or a `top` under it was an error (SR222) when they were not;
+  it is a table of no rows, as without those lines.
 - `[books]` **A column of a format runs to the text written after it, and a find takes a line to its end** (the 137th
   reading, of Steinberg's logs; DESIGN §11.523). `find(message, "Cubase Pro Features{_}|Exp: {}")` was empty on every
   row, with nothing said: a column without a type ran to the first letter of what is written after it, `|`, and the

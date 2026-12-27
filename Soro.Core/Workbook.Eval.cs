@@ -2266,6 +2266,8 @@ public sealed partial class Workbook
         // first line; of a CSV file, the line under its names.)
         // (A number that names a line, as a year does: written without a separator, 28889, as `mark at` takes it.)
         if (c.Name == "line") return new NumberValue(PlaceLine(table, file, line), Unit.None, Plain: true);
+        // (The name the file is said by, which is by the other files the book reads: of this book. DESIGN.md §11.524.)
+        if (c.Name == "file") return FileSaid(file);
         return OfFile(file, c.Name, up);
     }
 
@@ -2325,7 +2327,6 @@ public sealed partial class Workbook
         // its ending, of what it holds: `app.1.log.gz` is a log of app. DESIGN.md §11.224.)
         static Value Said(string read, string name, int up) => Packed.Shown(read) is var file ? name switch
         {
-            "file" => new TextValue(Path.GetFileName(file)),
             "stem" => new TextValue(Path.GetFileNameWithoutExtension(read)),
             // (The log a file is one of: its name without the day or the number a log written in turn has in it,
             // `setupapi.dev.20260911_102534.log` and `setupapi.dev.log` are setupapi.dev, `Robot0.log` is Robot,

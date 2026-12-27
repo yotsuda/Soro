@@ -474,7 +474,7 @@ public sealed partial class Workbook
         var reads = asked != null && asked.Files.Contains(files[0], Workbook.PathComparer) ? asked
             : Tables.FirstOrDefault(t => !t.Decl.IsPivot && !t.Decl.SaidAsPair && t.Files.Contains(files[0], Workbook.PathComparer));
         return $": a place is a file and its line, {Lexer.Literal(FileName(files[0]) + ":1")}. {(files.Count == 1 ? "One file" : $"{files.Count:#,0} files")} the book reads {(files.Count == 1 ? "has" : "have")} {Lexer.Literal(part)} in the name"
-            + (reads != null ? $"; {(files.Count == 1 ? "its rows" : "the rows of the first")}: `{reads.Name} where file() = {Lexer.Literal(Path.GetFileName(Packed.Shown(files[0])))}`" : "");
+            + (reads != null ? $"; {(files.Count == 1 ? "its rows" : "the rows of the first")}: `{reads.Name} where file() = {Lexer.Literal(FileName(files[0]))}`" : "");
     }
 
     /// <summary>Where a row is written, as `mark at` names it: the file and its line (`db.csv:3`, the line as the file has it). Null: in no file.</summary>
@@ -556,15 +556,41 @@ public sealed partial class Workbook
     /// </summary>
     public string FileName(string file)
     {
+        // (What is being made reads the names of the files: made again when files of one name come or go. §11.524.)
+        if (_making is { } noting && _namesFact is { } fact) noting.Read(fact, false);
         if (_allFiles is not { } all) return FileName(file, DataFiles);
         if (!_fileNames.TryGetValue(file, out var name)) _fileNames[file] = name = FileName(file, all);
         return name;
     }
 
-    // The name of each file, kept once the book knows all the files it reads (CheckMarks), and worked out when it is
-    // first asked: a place is named on every row the preview or a report shows, which is no time to go through the others.
+    // The name of each file, by all the files the book reads, which are found before any table is made (FindAllFiles), and
+    // worked out when it is first asked: a place is named on every row the preview or a report shows, which is no time to
+    // go through the others.
     volatile IReadOnlyList<string>? _allFiles;
     readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> _fileNames = new(Workbook.PathComparer);
+    // What the names are by (the files of one name, FindAllFiles), and the fact a unit that asked a name read.
+    string _namesSaid = "";
+    Calc? _namesFact;
+
+    // `file()` of a row: the name its file is said by, as its place says it (`at` is `file()`, `:`, `line()`): the name
+    // alone, or with as many of its folders as tell it from another file of that name the book reads. What it said of the
+    // last file is kept, on each thread and of this book: the rows of a file stand together (as OfFile keeps the others).
+    // (Of this book by a mark of its own, not by the book: a thread that is done with a book does not keep it.)
+    [ThreadStatic] static (object? Book, string? File, Value? Said) t_fileSaid;
+    readonly object _fileNamesOf = new();
+
+    Value FileSaid(string file)
+    {
+        var (book, last, said) = t_fileSaid;
+        if (ReferenceEquals(book, _fileNamesOf) && (ReferenceEquals(last, file) || last == file))
+        {
+            if (_making is { } noting && _namesFact is { } fact) noting.Read(fact, false);
+            return said!;
+        }
+        said = new TextValue(FileName(file));
+        t_fileSaid = (_fileNamesOf, file, said);
+        return said;
+    }
 
     string FileName(string file, IReadOnlyList<string> files)
     {
@@ -919,7 +945,8 @@ public sealed partial class Workbook
         // A place that names more than one file the book reads (Robot.log in two folders): every one of them is marked,
         // which is seldom what was meant. Said, with how to name one. DESIGN.md §11.102.
         var files = DataFiles;
-        _allFiles = files;
+        // (Each of them was found before the tables were made, and is named by all of them: FindAllFiles.)
+        System.Diagnostics.Debug.Assert(_allFiles is { } found && files.All(f => found.Contains(f, PathComparer)), "a file read that FindAllFiles did not find");
         foreach (var m in BookMarks) if (m.Row is { } named) SayNamedRow(named, "mark", m.At);
         foreach (var v in Decl.Values) if (!v.OfMark && PicksARow(v.Formula.Root)) SayNamedRow(v.Name, "value", v.At);
 
