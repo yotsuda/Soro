@@ -234,7 +234,8 @@ public class TwentyFirstTimeTests
         // (64,000 while the names of its examples were Japanese: see the bounds of the tasks above.)
         // (68,000: by what the grammar took on since, a unit said first, the lines under `book`, a page's title and what
         // is written out with it. DESIGN.md §11.489 to §11.491. The next that is added moves a section out: 6.1.)
-        Assert.True(write.Length < 68_000, $"write is {write.Length} characters");
+        // (64,000 again: 6.1 went to `write:measure`, 7 and 8 to `write:whatif`. §11.500, §11.509.)
+        Assert.True(write.Length < 64_000, $"write is {write.Length} characters");
         foreach (var heading in new[] { "### 3.2 ", "### 3.3 ", "### 3.6 ", "### 3.7 ", "### 3.9 ", "### 3.11 " })
         {
             Assert.Contains(heading, write);
@@ -247,6 +248,24 @@ public class TwentyFirstTimeTests
         Assert.Contains("### 3.10 `compare`", write);
         Assert.Contains("compare reconciled from invoices with payments", write);
         Assert.Contains("## 9. What Soro refuses to guess", write);
+        // `solve`, `scenario` and `test` are a part of their own: `write` keeps the two headings, and its table of the
+        // lines says where they are.
+        var whatIf = BookTools.ReadGuide("write:whatif").Replace("\r\n", "\n");
+        foreach (var heading in new[] { "## 7. Solve", "## 8. Scenarios and tests" })
+        {
+            Assert.Contains(heading, write);
+            Assert.Contains(heading, whatIf);
+        }
+        Assert.Contains("## 7. Solve\n\nIn the part `write:whatif` (with 7 and 8: what estimates and plans need).", write);
+        Assert.Contains("sections 7 and 8 are in `write:whatif`", write);
+        Assert.Contains("section 7, the part `write:whatif`", write);
+        Assert.DoesNotContain("subject to totalCost", write);
+        Assert.DoesNotContain("expect grandTotal", write);
+        Assert.Contains("subject to totalCost <= 450万円", whatIf);
+        Assert.Contains("expect grandTotal = 100万円", whatIf);
+        Assert.DoesNotContain("## 9. What", whatIf);
+        Assert.DoesNotContain("### 6.1 ", whatIf);
+        Assert.Contains("the part `write:whatif`", BookTools.ReadGuide("tasks:estimate"));
         Assert.StartsWith("There is no part 'write:nothing'", BookTools.ReadGuide("write:nothing"));
     }
 }

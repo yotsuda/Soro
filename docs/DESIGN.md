@@ -16767,10 +16767,6 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 | `unit コマ = 90min` の列 `: コマ` に時間の長さを入れると SR302（`in コマ` は換わる） | §11.489 が決めたとおり（宣言した単位は長さそのものにならない）。断りが `in コマ` を言うかを見る |
 | `5コマ > 3h` の断りは `ms * 1ms` の形を言う | `(5コマ in h) > 3h` を言うほうがよい |
 | `Based` は換算のたびに単位の宣言の事実を引く（`NoteUnits`） | 暦（`FactKey.Calendar`）と同じ作り。換算 1 回に `Based` 2 回になった（前は 4 回）。測っていない |
-| 電球（`Refactor.SubsetOf`）は、複数行の文の条件を行ごとに探す（前の回の「次の仕事」） | 続きの行の上の条件は見つけたが、subset の行を「複数行に書いた `col` の最初の行の後ろ」= 文の途中に足した | 各文を 1 行にした本文で探し、編集を元の行へ写し戻す（`SeveralLines.There`・`Back`）: subset の行は文の最後の行の下。条件そのものが 2 行にまたがるときは出さない |
-| ホバーが続きの行の上で黙る | 値・式の列の説明は、文の最初の行の上だけ | 文のどの行の上でも（`MoreLines`） |
-| `5コマ > 3h`・`5コマ + 1h`（`unit コマ = 90min`）の断り | 「`ms * 1ms`」の形を言った（5 コマを 5 ミリ秒にする書き方） | 時間の単位へ換えられる単位の数には「`(5コマ in min)`」（`SpanHint`・`InTime`。ほかの数には今までどおり） |
-| `: コマ` の式が時間の長さ（`value a = 12h - 9h : コマ`） | 「is declared コマ, but its formula gives a length of time」だけ | 同じ種類の別の単位のときと同じ文を足す: 「A type checks a unit and does not change it: write (12h - 9h) in コマ」。型は今も換算しない（§11.489） |
 | check の題 `"合計は 1000 円"` と式 `total = 1000円` で SR290 | 文の終わりは「式が書く数は言わない」と言うが、言った。前からのもの、未調査 |
 | 加重平均が `Combine` の avg を写している（単位・%・長さ・SR306 の文） | 今回の `exclude` はその写し損ね。重みを取る `Combine` に寄せるのが根本 |
 
@@ -16798,4 +16794,37 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 **§11.507 の表に残るもの**: `Solver.With` の複数行の値、`Named` の空白、値の型の緑、`listDistinct` と `countDistinct` の `""`（どちらに揃えるかは決めていない）、`Based` の `NoteUnits` の速さ（測っていない）。データのセルに `90min` と書いた `: コマ` の列は SR320「is not a number」のまま（見ただけ）。
 
 **検査**: `LeftOfTheSecondLookTests` 7 件（時間の単位の断り 2 つ、加重平均の種類と断り、`note` の 6 つの置き場所、複数行の文の所見の行と桁、入れ子の続きの `WholeBefore`、続きの行の条件の電球、単位つきの数と SR290）、`LspTests` に続きの行の上のホバー。`ContinuationTests` の「閉じない括弧」の行を 7 から 9 に。
+
+### 11.509 手引きの `solve`・`scenario`・`test` を別の部 `write:whatif` に、複数行に書いた値と solve（2026-12-27）
+
+**手引き**。`write` は上限（68,000 字）の際にあり、「次に足す前に 7 章・8 章を別の部へ」と置いていた（HANDOFF の次の仕事）。7 章（Solve）と 8 章（Scenarios and tests）を、ログの節・`fit` の節と同じ作り（`BookTools.Apart`）で `write:whatif` に分けた。`write` には見出しと「In the part `write:whatif` (with 7 and 8: what estimates and plans need).」が残り、行の表の `solve`・`scenario`・`test` の行が部の名前を言う。`tasks:estimate` の頭の行が `write:whatif` を言う（見積もりの回は `tasks:estimate` → `write:whatif` で足りる）。
+
+- 名前は中身（what-if と値を探す）から。`write:solve` は scenario・test を言わず、`write:estimate` は task の名前と紛れる。
+- `write` は 61,000 字ほどになり、上限のテストを 64,000 字に戻した（1 回の答えに収まる大きさ: §11.203）。
+- `tasks` の頭の 1 文（どの task にも付く）には足さない: 足すと `tasks:logs` が上限 15,000 字を越えた。ログの回は `solve` を読まない。
+- 計測の回が使う scenario（`exclude none`、`{{ g in withOutlier }}`）は `tasks:measure` が自分で言っているので、`write:whatif` を読まずに書ける。
+- `soro_readGuide` の説明・引数の説明・無い部の断りの 3 か所が新しい部を言う。
+
+**複数行に書いた値と solve**（§11.507 の表に残っていたもの）。`value 単価 = (` と次の行の `5万円) : 円 // a day` を `vary` すると、`Solver.With` は最初の行だけを `value 単価 = 100000円` に書き換え、次の行が残った: 書いた本は SR110（「this line is indented, but the line above takes nothing under it」）で読めないのに、答えは `found` と言った（条件は値で確かめるので、読めない行に気づかない）。エディタの Solve（`soro/solve`）も、値の行 1 つを置き換える編集を作っていた。
+
+- 今は、文の全部（`value.At.Text`）から 1 行を作り、続きの行は本から消す（`LineWith`）。型（`: 円`）は `Line` が残し、文の行にあった `//` の注は順に後ろへ付ける。
+- `SolvedValue` に `More`（文が続いた行の数）と `Written`（書いた 1 行）。言語サーバーの編集は `startLine = Line - 1`、`endLine = Line + More`、`text = Written`（前は、書いた本文を行番号で引いていた: 行を消すと後ろの値の行がずれる）。
+- 「断るなら `Varied` で」（§11.507）は採らない: 複数行に書いた数は読める本であり、solve だけが断る理由が無い。
+- scenario の `given`（`Variants`）は前から文の全部を 1 行にしていた。
+
+**§11.507 の表の写し損ね**: 「見て、直していないもの」の表（2 列）に、§11.508 の表（3 列）の 4 行が紛れていた。同じ行が §11.508 にあるので消した。
+
+**`""` と集計**（決めていない。利用者に案を見せる）: §11.507 は「`listDistinct` は `""` を並べず、`countDistinct` は数える」と置いた。実物で当てると、食い違うのは集計が式を直に読むときだけ:
+
+| 書き方（`tag` は a・`""`・b・空・空白） | 答え |
+|---|---|
+| `col z = tag ?? ""` を読む `count(t.z)`・`countDistinct(t.z)`・`listDistinct(t.z)` | 2・2・`a, b`（列のセルの `""` は空） |
+| `count(t.tag ?? "")`・`countDistinct(t.tag ?? "")`・`listDistinct(t.tag ?? "")` | **5・3**・`a, b` |
+| `count(t where z is empty)` | 3 |
+
+同じ式が、列を通すかどうかで違う数になる。断りの文は「the text "" is the same」と言っている（`= ""` の SR111）。揃えるなら、集計が `""` を空と同じに読む（`count`・`countDistinct` が `Blank` を見る）: `count(t.tag ?? "")` は 5 から 2 になる。
+
+**検査**: `TwentyFirstTimeTests`（`write:whatif` の中身、`write` に残る見出しと行き先、上限 64,000 字、`tasks:estimate`）、`HundredFourthTimeTests` の「断られる文法を書かない」に `write:measure`・`write:whatif`、`SolverTests.A_value_written_over_several_lines_is_written_on_one_with_what_was_found`。直す前の核では、開発ビルドの CLI の `soro solve --dry` が `found` と言い、書かれる形の本（最初の行だけ替えたもの）が SR110 になることを見た。
+
+**§11.507 の表に残るもの**: `Named` の空白（意味は変わらない）、値の型の緑、`""` と集計（上）、`Based` の `NoteUnits` の速さ（測っていない）。
 

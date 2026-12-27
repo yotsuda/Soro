@@ -937,7 +937,8 @@ The sample `samples/measure` is such a book.
 
 ## An estimate, what-if, and finding values
 
-- Inputs as `value` lines, the model as formulas over them (section 2 of `write`).
+- Inputs as `value` lines, the model as formulas over them (section 2 of `write`). How `scenario`,
+  `test` and `solve` are written, in full: the part `write:whatif`.
 - **What-if**: a `scenario` with other values; `soro_readBook` lays the scenarios side by side in
   the table `scenarios`. Do not copy the model to change an input.
 - **Guard the formulas**: a `test` with numbers worked out by hand (`given price = 5万円`, `expect grandTotal = 100万円`,

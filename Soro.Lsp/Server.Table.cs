@@ -1048,8 +1048,8 @@ public sealed partial class Server
             return new { ok = false, status = result.Status, message = changed, report = changed, edits = Array.Empty<object>() };
         }
         var was = text.Replace("\r\n", "\n").Split('\n');
-        var now = result.Text?.Split('\n');
-        var edits = now == null ? [] : result.Values.Where(v => v.Was != v.Now).Select(v => (object)new { startLine = v.Line - 1, endLine = v.Line, text = now[v.Line - 1] + "\n" }).ToList();
+        bool now = result.Text != null;
+        var edits = now == null ? [] : result.Values.Where(v => v.Was != v.Now).Select(v => (object)new { startLine = v.Line - 1, endLine = v.Line + v.More, text = v.Written + "\n" }).ToList();
         return new { ok = result.Solved, status = result.Status, message = result.Message, report = Solver.Report(result, written: edits.Count > 0), edits };
     }
 

@@ -12,8 +12,9 @@ public sealed record SolveState(SolveDecl Decl, string? Objective, List<SolveCon
     public bool Holds => Wrong == null && Conditions.All(c => c.Holds);
 }
 
-/// <summary>A value that was varied: what the book said, and what it says now.</summary>
-public sealed record SolvedValue(string Name, int Line, string Was, string Now);
+/// <summary>A value that was varied: what the book said, and what it says now. <paramref name="Written"/>: the one line
+/// it is written on now, in the place of its line and the <paramref name="More"/> lines its statement went on over.</summary>
+public sealed record SolvedValue(string Name, int Line, string Was, string Now, int More, string Written);
 
 /// <summary>
 /// What solving came to. <paramref name="Status"/>: `optimal` (nothing better there is), `found` (the conditions are
@@ -159,15 +160,33 @@ public static class Solver
     }
 
     /// <summary>The text of the book with other numbers in the lines of its values.</summary>
-    static string With(string[] lines, IReadOnlyList<(ValueDecl Decl, int Line, NumberLit Like, bool Whole)> varied, double[] x, int digits = 15)
+    static string With(string[] lines, IReadOnlyList<(ValueDecl Decl, int Line, int More, NumberLit Like, bool Whole)> varied, double[] x, int digits = 15)
     {
-        var changed = (string[])lines.Clone();
-        for (int i = 0; i < varied.Count; i++) changed[varied[i].Line - 1] = Line(lines[varied[i].Line - 1], Shown(varied[i], x[i], digits));
-        return string.Join("\n", changed);
+        var changed = new string?[lines.Length];
+        lines.CopyTo(changed, 0);
+        for (int i = 0; i < varied.Count; i++)
+        {
+            // (Of a value written over several lines, `value x = (` and `100円) : 円` under it, the statement whole is
+            // the one line: the lines it went on over are no lines of the book any more, or the old number stood on
+            // under the new one. DESIGN.md §11.509.)
+            changed[varied[i].Line - 1] = LineWith(lines, varied[i], x[i], digits);
+            for (int k = 1; k <= varied[i].More; k++) changed[varied[i].Line - 1 + k] = null;
+        }
+        return string.Join("\n", changed.Where(l => l != null));
+    }
+
+    // The one line a value is written on with another number: its own, or its statement whole where that went on over more.
+    // (The statement as it is read has no notes: those of its lines are put after it, in their order.)
+    static string LineWith(string[] lines, (ValueDecl Decl, int Line, int More, NumberLit Like, bool Whole) value, double number, int digits)
+    {
+        if (value.More == 0) return Line(lines[value.Line - 1], Shown(value, number, digits));
+        var notes = lines.Skip(value.Line - 1).Take(value.More + 1)
+            .Select(l => Syntax.BookParser.IndexOutsideQuotes(l, "//") is >= 0 and var at ? l[(at + 2)..].Trim() : "").Where(n => n.Length > 0);
+        return Line(value.Decl.At.Text + string.Concat(notes.Select((n, i) => (i == 0 ? " // " : " ") + n)), Shown(value, number, digits));
     }
 
     // (A whole number is written whole, whatever the digits asked for.)
-    static string Shown((ValueDecl Decl, int Line, NumberLit Like, bool Whole) value, double number, int digits) =>
+    static string Shown((ValueDecl Decl, int Line, int More, NumberLit Like, bool Whole) value, double number, int digits) =>
         value.Whole ? Written(Math.Round(number), value.Like, 15) : Written(number, value.Like, digits);
 
     // The line of a value with another number after its `=` (what stands after the formula, a note, stays).
@@ -304,13 +323,13 @@ public static class Solver
         foreach (var vary in d.Vary)
             if (wb.Decl.Values.FirstOrDefault(v => v.Name == vary) is { } shared && GridEditor.Elsewhere(wb, shared.At, $"'{vary}'") is { } elsewhere)
                 return Stop("wrong", $"{elsewhere} A solve varies the values of its own book.", before);
-        var varied = new List<(ValueDecl Decl, int Line, NumberLit Like, bool Whole)>();
+        var varied = new List<(ValueDecl Decl, int Line, int More, NumberLit Like, bool Whole)>();
         var x0 = new double[d.Vary.Count];
         for (int i = 0; i < d.Vary.Count; i++)
         {
             Varied(wb, d.Vary[i], out x0[i], out var like);
             var value = wb.Decl.Values.First(v => v.Name == d.Vary[i]);
-            varied.Add((value, wb.LineOf(value.At), like!, d.Whole.Contains(d.Vary[i])));
+            varied.Add((value, wb.LineOf(value.At), wb.Tree.MoreLines(value.At), like!, d.Whole.Contains(d.Vary[i])));
         }
         int n = x0.Length, m = d.Conditions.Count;
 
@@ -350,7 +369,7 @@ public static class Solver
             }
             string solved = With(lines, varied, x, digits);
             var after = State(new Workbook(solved, baseDir, sources, stop, previous: wb), d);
-            var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Line, v.Decl.Formula.Text.Trim(), Shown(v, x[i], digits))).ToList();
+            var values = varied.Select((v, i) => new SolvedValue(v.Decl.Name, v.Line, v.Decl.Formula.Text.Trim(), Shown(v, x[i], digits), v.More, LineWith(lines, v, x[i], digits))).ToList();
             // (What was found is said only when, written into the book, it holds there: the book is the judge.)
             if (!after.Holds) return new SolveResult(d.Name, "wrong", "the numbers found do not meet the conditions when the book is calculated with them: " + string.Join("; ", after.Conditions.Where(c => !c.Holds).Select(c => $"{c.Condition.Text} ({c.Says})")), values, null, before, after);
             bool same = values.All(v => v.Was == v.Now);

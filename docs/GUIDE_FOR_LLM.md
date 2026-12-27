@@ -110,8 +110,8 @@ At the left edge:
 | `folder "C:/Data/Logs"`, `folder NAME "C:/…"` | the folder every `from` is found in; one of several, by a name (`from NAME "FILES"`): 3.1 |
 | `use "common/acme.soro"` | another book's tables, values, checks and marks, as if written where the line stands (not its pages, scenarios, tests or solves): 3.1 |
 | `places NAME N`, `sig NAME N` | a value shown with N places after the point, or N significant figures (`sig g 4`: 9.794 m/s²). Under a table or a pivot, of its columns (`places T 3`: 0.900 s; `sig conc 3`: 52.1, 5.21, 0.0350). Shown so, calculated as it is; to Excel as its number format |
-| `solve NAME` | values to be found, by soro_solve: section 7 |
-| `scenario NAME`, `test NAME` | the book with other values; what it must come to (`"WORDS"` after the name: shown in its place): section 8 |
+| `solve NAME` | values to be found, by soro_solve (not by trying one after another): section 7, the part `write:whatif` |
+| `scenario NAME`, `test NAME` | the book with other values; what it must come to (`"WORDS"` after the name: shown in its place): section 8, the part `write:whatif` |
 
 Under `book`:
 

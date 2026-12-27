@@ -93,6 +93,26 @@ public class GiveUpTests
         Assert.Equal(JsonValueKind.Array, lenses.ValueKind);
     }
 
+    // The edit that writes a value found takes the place of every line of its statement: of `value 単価 = (` alone, the
+    // `5万円) : 円` under it stood on in the editor (DESIGN.md §11.509).
+    [Fact]
+    public async Task A_solve_asked_of_the_server_writes_a_value_of_several_lines_on_one()
+    {
+        var (a, b) = FullDuplexStream.CreatePair();
+        Server.Listen(a, a);
+        var rpc = new JsonRpc(new HeaderDelimitedMessageHandler(b, b, Server.Formatter()));
+        rpc.AddLocalRpcTarget(new Client(), new JsonRpcTargetOptions { UseSingleObjectParameterDeserialization = true });
+        rpc.StartListening();
+        await rpc.InvokeWithParameterObjectAsync<JsonElement>("initialize", new { });
+        string uri = UriOf(Path.Combine(TestDirs.New(), "book.soro"));
+        string text = "unit 円\nvalue 単価 = (\n    5万円) : 円 // a day\nvalue 日数 = 43\nvalue 上限 = 430万円\n\nsolve 予算内\n  vary 単価\n  subject to 単価 * 日数 = 上限\n";
+        await rpc.NotifyWithParameterObjectAsync("textDocument/didOpen", new { textDocument = new { uri, languageId = "soro", version = 1, text } });
+        var solved = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/solve", new { uri }).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.True(solved.GetProperty("ok").GetBoolean(), solved.GetProperty("report").GetString());
+        var edit = Assert.Single(solved.GetProperty("edits").EnumerateArray());
+        Assert.Equal((1, 3, "value 単価 = 100000円 : 円 // a day\n"), (edit.GetProperty("startLine").GetInt32(), edit.GetProperty("endLine").GetInt32(), edit.GetProperty("text").GetString()));
+    }
+
     [Fact]
     public async Task A_calculation_that_does_not_stop_when_given_up_is_left_behind_and_the_other_books_go_on()
     {

@@ -23,6 +23,12 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[AI]` **`solve`, `scenario` and `test` are a part of the guide of their own, `write:whatif`** (DESIGN §11.509):
+  `write` keeps the two headings and says where they are, as it does of what logs and measurements need, and is
+  some 61,000 letters where it was at its bound of 68,000; `tasks:estimate` names the part. **Fixed**: `soro_solve`
+  and the editor's Solve wrote the number found on the first line alone of a value written over several
+  (`value price = (` and `5万円) : 円` under it): the line under it stood on, and the book was not read any more,
+  while the answer said `found`. The value is written on one line now, with its type and its note.
 - `[books]` **What is wrong within a statement written over several lines is said where it stands** (DESIGN §11.508):
   on the line its letters are on and at them (`line 7 col 10`), where it was said on the statement's first line by its
   place in the statement on one line; a bracket never closed, at the end of its last line. **Refused now**: a second

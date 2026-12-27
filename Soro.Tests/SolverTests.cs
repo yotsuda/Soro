@@ -142,4 +142,25 @@ public class SolverTests
         Assert.Equal("found", Solver.Solve(book, dir, "予算内").Status);
         Assert.Contains("the book has no solve 'x'", Solver.Solve(book, dir, "x").Message);
     }
+
+    // The number found took the place of the value's first line alone: `value 単価 = (` became `value 単価 = 10万円`, and
+    // the `5万円) : 円` under it stood on, a line the book cannot read (DESIGN.md §11.509).
+    [Fact]
+    public void A_value_written_over_several_lines_is_written_on_one_with_what_was_found()
+    {
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "work.csv"), "task,days\ndesign,10\nbuild,25\ntest,8\n");
+        string book = "unit 円\nvalue 単価 = (\n    5万円) : 円 // a day\nvalue 上限 = 430万円\n\ntable work from \"work.csv\"\n  key task\n  col cost = days * 単価\n\nsolve 予算内\n  vary 単価\n  subject to sum(work.cost) = 上限\n";
+        Assert.DoesNotContain(new Workbook(book, dir).Diagnostics, d => d.Severity == Severity.Error);
+        var result = Solver.Solve(book, dir);
+        var found = result.Values.Single();
+        Assert.Equal(("found", "100000円", 2, 1), (result.Status, found.Now, found.Line, found.More));
+        // Its type and its note stay, the line it went on over is gone, and the lines after it are as they were.
+        Assert.Equal("value 単価 = 100000円 : 円 // a day", found.Written);
+        Assert.StartsWith("unit 円\nvalue 単価 = 100000円 : 円 // a day\nvalue 上限 = 430万円\n\ntable work", result.Text);
+        var after = new Workbook(result.Text!, dir);
+        Assert.DoesNotContain(after.Diagnostics, d => d.Severity == Severity.Error);
+        Assert.Equal("4,300,000 円", after.Query("sum(work.cost)").Split("=> ")[^1]);
+        Assert.Equal("as it was", Solver.Solve(result.Text!, dir).Status);
+    }
 }
