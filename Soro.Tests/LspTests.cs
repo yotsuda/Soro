@@ -2554,9 +2554,10 @@ public class LspTests
 
         // The preview shows the joined table as any table: its rows, and a cell where its own table keeps it.
         var shown = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/table/rows", new { uri, table = "both", from = 0, count = 5 });
-        // (The lines above join `sizes` several times over: its columns come once for each.)
+        // (The lines above join `sizes` several times over: its columns come once for each name it is joined by, and one
+        // joined by a name a second time, `as s on id`, joins nothing: both rows of the file, not the one it would keep.)
         Assert.StartsWith("a|100|x, y|a|big|", string.Join("|", shown.GetProperty("rows")[0].GetProperty("cells").EnumerateArray().Select(c => c.GetString())));
-        Assert.Equal(1, shown.GetProperty("total").GetInt32());
+        Assert.Equal(2, shown.GetProperty("total").GetInt32());
         var place = await rpc.InvokeWithParameterObjectAsync<JsonElement>("soro/locate", new { uri, table = "both", row = 0, column = 4 });
         Assert.Equal((uri, 4), (place.GetProperty("uri").GetString(), place.GetProperty("line").GetInt32()));
         rpc.Dispose();

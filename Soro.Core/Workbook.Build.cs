@@ -1580,8 +1580,16 @@ public sealed partial class Workbook
                 joins.Add((j, null, [], true));
                 continue;
             }
+            // (Joined twice by one name, it stands as one without rows too: its columns would go by the names of the first's,
+            // `月次.月` twice, and a cell is kept by the name of its column. Made from the version before, the cells of the
+            // one were those of the other. Random edits, number 1967.)
             if (!aliases.Add(j.Alias))
+            {
                 Error("SR240", $"'{j.Alias}' is joined twice: give one of them another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.At, t.Name);
+                tables.Add(left);
+                joins.Add((j, null, [], true));
+                continue;
+            }
 
             // What the rows are matched by: a column so far, and a column of the joined table.
             var on = new List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)>();
@@ -1595,6 +1603,16 @@ public sealed partial class Workbook
                 if (rc == null) Error("SR205", $"'{right.Name}' has no column '{r}' to join on (columns: {ColumnNames(right)}){(same ? $"; when the names differ, write `on {l} = COLUMN_OF_{right.Name}`" : "")}", j.At, t.Name);
                 if (at < 0 || rc == null) { bad = true; continue; }
                 on.Add((columns[at].Parts, rc, same));
+            }
+            // (The same of a table joined already where this one is made from, `table b from a` and both `join 月次`: the
+            // columns of this join would go by the names those have there, `月次.科目`.)
+            if (right.Columns.FirstOrDefault(c => !BookParser.Worked(c.Name) && !ForAnother(c) && !on.Any(o => o.Same && o.Right == c)
+                    && columns.Any(x => x.Name == c.Name) && columns.Any(x => x.Name == $"{j.Alias}.{c.Name}")) is { } named)
+            {
+                Error("SR240", $"'{j.Alias}' is joined in '{left.Name}' already, and '{j.Alias}.{named.Name}' is a column of it: give this one another name (`join {j.Table} as NAME on …`), and read its columns as NAME.COLUMN", j.At, t.Name);
+                tables.Add(left);
+                joins.Add((j, null, [], true));
+                continue;
             }
             joins.Add((j, right, on, bad));
             tables.Add(right);
@@ -2018,7 +2036,14 @@ public sealed partial class Workbook
     Calc Choosing(string key, TableData t, TableData source, TableData among, Formula? where, List<(string Name, bool Descending)> sort, int? top)
     {
         var rows = new RowsKey(key);
-        var green = new Green([.. t.Decl.Shape]);
+        // (And what its condition and its order came to, found from the lines under the table as they stand: the columns
+        // the table calculates that they speak of, which are no lines of its shape, and whether each column sorted by is
+        // there. `sort 金額 desc` of `col 金額 = 数量 * 単価`, the column taken away and put back: by the same lines, the
+        // rows of the version without it were taken, in the order of the table it is made from, with "no column '金額' to
+        // sort by". Found by each line of the samples taken away and put back, 2026-12-27.)
+        var green = new Green([.. t.Decl.Shape, "\u0001", where?.Text,
+            .. ReferenceEquals(among, source) ? [] : among.Decl.Cols.Select(c => (object?)c.Name), "\u0001",
+            .. sort.Select(by => (object?)$"{by.Name}\u001f{by.Descending}\u001f{among.Find(by.Name) != null}")]);
         return Kept(rows, green) ?? Make(rows, green, () =>
         {
             Note(source.Rows);

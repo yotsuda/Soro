@@ -2589,9 +2589,11 @@ public static partial class BookParser
 
     // Whether a line under a table says what rows it has (see TableDecl.Shape): where they come from and how they are read,
     // which of them, in what order, joined to what, grouped by what; a column of the data with its type.
+    // (`run` and `gap` of a pair, as its `start` and `end`: they were not, and a pair whose `run` was taken away, a table
+    // of no rows, and put back kept no rows: the rows of the version between, by the same lines. Random edits, number 1955.)
     static bool Shapes(string keyword, ColDecl? col) => keyword switch
     {
-        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "written" or "day" or "exclude" or "-" => true,
+        "rows" or "across" or "key" or "widths" or "each" or "range" or "names" or "join" or "left" or "full" or "where" or "sort" or "top" or "by" or "start" or "end" or "run" or "gap" or "time" or "pattern" or "format" or "lines" or "rest" or "zone" or "written" or "day" or "exclude" or "-" => true,
         "col" => col is { Formula: null, ByPart: null },
         _ => false,
     };

@@ -75,6 +75,13 @@ says its kind and its columns. Some answers change without a word: see
   `in (`, stood on one line of hundreds of letters. Nothing else goes on to the next line: an operator at the end
   of a line does not. A scenario and a test give such a value another number as any; a change from the preview
   that would write over a part of such a statement is refused, with the line to change in the book.
+- `[books]` **Three things a book edited took wrongly from itself as it was before** (DESIGN §11.494): open in an
+  editor, or kept by the MCP server, a book showed what the same book opened anew does not. A pair whose `run` or
+  `gap` line was taken away and put back had no rows. A table sorted or filtered by a column it calculates itself
+  (`col 金額 = 数量 * 単価`, `sort 金額 desc`), the column taken away and put back, kept the order without it and
+  "no column '金額' to sort by". A table joined twice by one name (already an error, SR240) had the cells of the
+  one join in the columns of the other: **the second join of a name now joins nothing**, and so does one of a table
+  that the table this one is made from joined by that name already (`join T as NAME` joins it).
 
 - `[books]` **The `sort` of a table puts times in the order `largest` does** (code review of 2026-12-27, DESIGN
   §11.488): a column of numbers in ms beside numbers in min went by the numbers as written, 60,000 ms over 3 min,
