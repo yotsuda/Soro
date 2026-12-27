@@ -472,36 +472,59 @@ public sealed partial class Workbook
     // A unit as the units nothing is said of (the base units Soro knows, and those of the book's own that are no
     // number of another), and how many of them one is: cm is 0.01 m, mg/L 0.001 g/L, 人月 20 人日 where the book says
     // `unit 人月 = 20人日`. Null: said round in a ring (`unit a = 2b`, `unit b = 3a`), which is said at its line.
-    internal (Unit Base, decimal Times)? Based(Unit unit, int deep = 0)
+    //
+    // How many is two numbers, one over the other, and nothing is divided here: what a unit under a line is so many of
+    // (the h of km/h, the ダース of 円/ダース) goes below. One over 3600, or over 12, is no decimal, and a number turned
+    // by it came out beside itself: `36km/h in m/s` was shown as 10 m/s and was not equal to 10m/s.
+    // (Too many for a number, `Gm4`: an OverflowException, which who asks says.)
+    internal (Unit Base, decimal Up, decimal Down)? Based(Unit unit, int deep = 0)
     {
         if (deep > 32) return null;
         var made = Unit.None;
-        decimal times = 1;
+        decimal up = 1, down = 1;
         foreach (var (name, power) in unit.Parts)
         {
-            (Unit Base, decimal Times) one;
-            if (KnownAs(name) is var (of, each)) one = (Unit.Of(of), each);
+            (Unit Base, decimal Up, decimal Down) one;
+            if (KnownAs(name) is var (of, each)) one = (Unit.Of(of), each, 1);
             else
             {
                 // (What the book says of a unit of its own: a line written or changed makes what was turned by it again.)
                 NoteUnits();
                 if (Decl.Units.GetValueOrDefault(name) is { Of: { } another, Times: { } many })
                 {
-                    if (Based(another, deep + 1) is not var (below, by)) return null;
-                    one = (below, by * many);
+                    if (Based(another, deep + 1) is not var (below, over, under)) return null;
+                    one = (below, over * many, under);
                 }
-                else one = (Unit.Of(name), 1);
+                else one = (Unit.Of(name), 1, 1);
             }
             if (one.Base.Power(power) is not { } raised) return null;
             made = made.Multiply(raised);
-            for (int i = 0; i < Math.Abs(power); i++) times = power > 0 ? times * one.Times : times / one.Times;
+            for (int i = 0; i < Math.Abs(power); i++)
+                (up, down) = power > 0 ? (up * one.Up, down * one.Down) : (up * one.Down, down * one.Up);
         }
-        return (made, times);
+        return (made, up, down);
     }
 
-    /// <summary>How many of one unit one of another is (cm in m: 0.01), or null where the two are not of one kind.</summary>
-    internal decimal? Factor(Unit from, Unit to) => from.Equals(to) ? 1 :
-        Based(from) is var (a, x) && Based(to) is var (b, y) && a.Equals(b) ? x / y : null;
+    // What a number of one unit is multiplied by, and then divided by, to be a number of another of its kind (km/h in
+    // m/s: by 1000, then by 3600), or null where the two are not of one kind.
+    (decimal Up, decimal Down)? Turning(Unit from, Unit to) => from.Equals(to) ? (1, 1) :
+        Based(from) is var (a, up, down) && Based(to) is var (b, over, under) && a.Equals(b) ? (up * under, down * over) : null;
+
+    // A number turned so: multiplied first and divided once, so that what comes out even is even (1.5h in min is 90,
+    // 1200円/ダース in 円/個 is 100). Where the product is too large for a number and the answer is not, divided first.
+    static decimal AsManyOf(decimal n, (decimal Up, decimal Down) by)
+    {
+        if (by.Up == by.Down) return n;
+        try { return n * by.Up / by.Down; }
+        catch (OverflowException) { return n * (by.Up / by.Down); }
+    }
+
+    /// <summary>How many of one unit one of another is (cm in m: 0.01), or null where the two are not of one kind (or one is too many of the other for a number).</summary>
+    internal decimal? Factor(Unit from, Unit to)
+    {
+        try { return Turning(from, to) is var (up, down) ? AsManyOf(1, (up, down)) : null; }
+        catch (OverflowException) { return null; }
+    }
 
     // Of a number in one unit declared another of its kind (cm declared m): how to write it. A type checks a unit and
     // does not change it (what is written stays what it says); `in` does. Soro-Lab F0040.
@@ -530,12 +553,14 @@ public sealed partial class Workbook
         if (_tables.ContainsKey(to)) return Err("SR303", ExprParser.OneOfTheirs(said, to, "", false));
         if (v is not NumberValue { Percent: false } n) return Err("SR303", $"'{said} in {to}' turns a number of a unit into another, but '{said}' is {Kind(v)}");
         if (n.Unit.IsAny) return n with { Unit = unit };
-        if (Factor(n.Unit, unit) is null)
-            return Err("SR302", n.Unit.IsNone
-                ? $"'{said}' is a plain number, so it is in no unit to turn into {to}: say its unit where it comes from (col NAME : UNIT), or multiply, {said} * 1{to}"
-                : NotOfAKind(said, n.Unit, unit, to));
-        // (Of how many of the base each is, multiplied first and divided after: 1.5h in min is 90, not 90.00…018.)
-        try { return new NumberValue(n.Unit.Equals(unit) ? n.N : n.N * Based(n.Unit)!.Value.Times / Based(unit)!.Value.Times, unit); }
+        try
+        {
+            if (Turning(n.Unit, unit) is not { } by)
+                return Err("SR302", n.Unit.IsNone
+                    ? $"'{said}' is a plain number, so it is in no unit to turn into {to}: say its unit where it comes from (col NAME : UNIT), or multiply, {said} * 1{to}"
+                    : NotOfAKind(said, n.Unit, unit, to));
+            return new NumberValue(AsManyOf(n.N, by), unit);
+        }
         catch (OverflowException) { return Err("SR304", $"'{ctx.Formula.Slice(c)}' is too large a number"); }
     }
 
@@ -1592,6 +1617,18 @@ public sealed partial class Workbook
             : $": give it the unit (`({written}) * 1{unit}`)";
     }
 
+    // Two numbers of one kind and two units (m and cm, 人年 and 人月 where the book says how many): they are not added
+    // or held against each other as they stand, and what makes them one unit is said. (It was "cannot add a number in
+    // 人年 and a number in 人月", of a book whose own line says that a 人年 is 12 人月.)
+    string OneKindHint(Value l, Value r, BinaryExpr b, Ctx ctx)
+    {
+        if ((l, r) is not (NumberValue { Unit: { IsNone: false, IsAny: false } from }, NumberValue { Unit: { IsNone: false, IsAny: false } to }) || from.Equals(to)) return "";
+        try { if (Turning(from, to) == null) return ""; }
+        catch (OverflowException) { return ""; }
+        string left = ctx.Formula.Slice(b.Left);
+        return $": the two are of one kind, and one is turned into the other's unit with `in` (`{(b.Left is PathExpr or NumberLit or CallExpr { Name: not "in" } ? left : $"({left})")} in {to}`)";
+    }
+
     Value EvalBinary(BinaryExpr b, Ctx ctx)
     {
         if (b.Op is "and" or "or") return Logic(b, ctx);
@@ -1764,7 +1801,7 @@ public sealed partial class Workbook
                 }
             }
             var eq = Equal(l, r);
-            if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{UnitHint(l, r, b, ctx)}");
+            if (eq == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{UnitHint(l, r, b, ctx)}{OneKindHint(l, r, b, ctx)}");
             return BoolValue.Of(eq.Value == (b.Op == "="));
         }
 
@@ -1817,7 +1854,7 @@ public sealed partial class Workbook
             var order = Order(l, r);
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
             string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `second * 1s`)" : UnitHint(l, r, b, ctx);
-            if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}");
+            if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}{OneKindHint(l, r, b, ctx)}");
             return BoolValue.Of(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
 
@@ -1865,7 +1902,7 @@ public sealed partial class Workbook
             {
                 case "+" or "-":
                     if (!Unit.Compatible(x.Unit, y.Unit))
-                        return Err("SR302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'");
+                        return Err("SR302", $"cannot {(b.Op == "+" ? "add" : "subtract")} {Kind(x)} and {Kind(y)} in '{ctx.Formula.Slice(b)}'{OneKindHint(x, y, b, ctx)}");
                     return new NumberValue(b.Op == "+" ? x.N + y.N : x.N - y.N, Unit.Pick(x.Unit, y.Unit), x.Percent && y.Percent, x.Plain || y.Plain);   // 日付.year + 1 is a year too
                 case "*":
                     return new NumberValue(x.N * y.N, x.Unit.Multiply(y.Unit));
@@ -5764,8 +5801,11 @@ public sealed partial class Workbook
                 if (!d.Unit.IsNone && !d.Unit.IsAny && d.Unit != n.Unit)
                 {
                     // (A step of another unit of the kind, 1m of a number in cm: as so many of the number's.)
-                    if (n.Unit.IsNone || Factor(d.Unit, n.Unit) is not { } times) return Err("SR302", $"'{Text(0)}' is {Kind(v)} and the step '{Text(1)}' is {Kind(by)}: a step of the number's kind");
-                    d = new NumberValue(d.N * times, n.Unit);
+                    (decimal Up, decimal Down)? turning;
+                    try { turning = n.Unit.IsNone ? null : Turning(d.Unit, n.Unit); }
+                    catch (OverflowException) { turning = null; }
+                    if (turning is not { } times) return Err("SR302", $"'{Text(0)}' is {Kind(v)} and the step '{Text(1)}' is {Kind(by)}: a step of the number's kind");
+                    d = new NumberValue(AsManyOf(d.N, times), n.Unit);
                 }
                 return n with { N = To(n.N / d.N) * d.N };
             }
@@ -6606,12 +6646,7 @@ public sealed partial class Workbook
 
         // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
         // anything more is calculated on each row.
-        var direct = call.Arg switch
-        {
-            PathExpr { Segs: [NameSeg only] } => source.Find(only.Name),
-            PathExpr { Segs: [NameSeg table, NameSeg column] } when table.Name == source.Name && !Valued(source.Find(table.Name)) => source.Find(column.Name),
-            _ => null,
-        };
+        var direct = PlainColumn(call.Arg, source);
 
         if (pivot != null)
         {
@@ -7926,9 +7961,12 @@ public sealed partial class Workbook
     }
 
     // The rows in the order of what an aggregate's `sort` names (`first(版 sort 時刻)`, `list(版 sort 時刻 desc)`): by that
-    // column, rows of the same in the order they came in; a row with nothing there has no place, as of `first(TABLE …
-    // sort …)` and `largest`. No `sort`: as they are. An answer: what cannot be put in order.
-    Value? SortedBy(CallExpr call, TableData source, ref IReadOnlyList<int> order)
+    // column, rows of the same in the order they came in. A row with nothing there has no place where one row is
+    // picked, as of `first(TABLE … sort …)` and `largest` (which is first is not known of it); where all of them are
+    // said (`list`), it comes last, as a table's `sort` puts it: a list that lost the rows whose other column is
+    // empty would say less than the group holds, and not say so. No `sort`: as they are. An answer: what cannot be
+    // put in order.
+    Value? SortedBy(CallExpr call, TableData source, ref IReadOnlyList<int> order, bool emptyLast = false)
     {
         if (call.Sort == null) return null;
         var col = source.Find(call.Sort);
@@ -7936,12 +7974,13 @@ public sealed partial class Workbook
         var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
         if (keys.Values.FirstOrDefault(k => k is ErrorValue) is { } failed) return failed;
         bool bad = !InOneOrder(keys.Values);
+        var unplaced = emptyLast ? order.Where(r => keys[r] is EmptyValue).ToList() : [];
         order = [.. order.Where(r => keys[r] is not EmptyValue).Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
         {
             var o = Order(keys[p.r], keys[q.r]);
             if (o == null) bad = true;
             return o is int k && k != 0 ? call.Desc ? -k : k : p.i.CompareTo(q.i);
-        })).Select(x => x.r)];
+        })).Select(x => x.r), .. unplaced];
         return bad ? Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty") : null;
     }
 
@@ -7952,7 +7991,7 @@ public sealed partial class Workbook
     // a failure, in the one cell of its row. Review of the grammar of 2026-12-27; DESIGN.md §11.499.
     Value ListOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
-        if (SortedBy(call, source, ref rows) is { } unsorted) return unsorted;
+        if (SortedBy(call, source, ref rows, emptyLast: true) is { } unsorted) return unsorted;
         var said = new List<string>();
         var seen = call.Name == "listDistinct" ? new HashSet<string>(StringComparer.Ordinal) : null;
         for (int i = 0; i < rows.Count; i++)
@@ -8282,9 +8321,20 @@ public sealed partial class Workbook
     // row of weight 0 counts for nothing; with nothing weighed, the average is empty, as of no rows. A row whose value
     // is empty is said, as a plain average says it; so is one whose weight is empty, which is not nought: the average
     // written as `sum(x * w) / sum(w)` left out the one and took in the other without a word. DESIGN.md §11.495.
+    // What an aggregate gathers, where it is a column of the table as it stands (金額, or 取引.金額 of the table being
+    // read): null, a formula.
+    static Column? PlainColumn(Expr? arg, TableData source) => arg switch
+    {
+        PathExpr { Segs: [NameSeg only] } => source.Find(only.Name),
+        PathExpr { Segs: [NameSeg table, NameSeg column] } when table.Name == source.Name && !Valued(source.Find(table.Name)) => source.Find(column.Name),
+        _ => null,
+    };
+
     Value WeightedAverage(CallExpr of, Ctx ctx, TableData source, IReadOnlyList<int> rows)
     {
         Expr what = of.Args[0], weight = of.Args[1];
+        // (A cell left out, `exclude`, is not there, as of any aggregate: its row was said to hold an empty value.)
+        Column? plain = PlainColumn(what, source), plainWeight = PlainColumn(weight, source);
         string text = ctx.Formula.Slice(what), by = ctx.Formula.Slice(weight);
         var values = new List<Value>(rows.Count);
         var weights = new List<decimal>(rows.Count);
@@ -8299,6 +8349,7 @@ public sealed partial class Workbook
             if (v is ErrorValue) return v;
             var w = Eval(weight, on);
             if (w is ErrorValue) return w;
+            if (v is EmptyValue && plain != null && IsExcluded(source, r, plain) || w is EmptyValue && plainWeight != null && IsExcluded(source, r, plainWeight)) continue;
             if (v is EmptyValue) { if (empties++ == 0) firstEmpty = r; continue; }
             if (w is EmptyValue) { if (unweighed++ == 0) firstUnweighed = r; continue; }
             if (w is not (NumberValue or SpanValue)) return Err("SR303", $"a weight is a number or a length of time, but '{by}' is {Kind(w)}");

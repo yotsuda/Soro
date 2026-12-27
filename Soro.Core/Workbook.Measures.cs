@@ -64,7 +64,12 @@ public sealed partial class Workbook
                 Error("SR202", $"'{u.Name}' is a table and a unit: after `:` it could be either (the rows of the table, a number of the unit). Give one of them another name", u.At);
             if (u.Of == null) continue;
             if (Unsaid(u.Of) is { } unsaid) Error("SR201", $"unknown unit '{unsaid}' in `{u.At.Text.Trim()}`{UnitHow(unsaid, u.Name)}", u.At);
-            else if (Based(Unit.Of(u.Name)) == null) Error("SR305", $"the unit '{u.Name}' is said by itself, through the units it is so many of: one of them is a unit of its own (`unit NAME`)", u.At);
+            else
+                try
+                {
+                    if (Based(Unit.Of(u.Name)) == null) Error("SR305", $"the unit '{u.Name}' is said by itself, through the units it is so many of: one of them is a unit of its own (`unit NAME`)", u.At);
+                }
+                catch (OverflowException) { Error("SR304", $"the unit '{u.Name}' is too many of the units it is said by for a number (`{u.At.Text.Trim()}`, and what {u.Of} is so many of)", u.At); }
         }
     }
 

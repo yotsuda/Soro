@@ -46,6 +46,13 @@ public class ListOfValuesTests
         Assert.Equal("5, 1, 3, 2, 4", V(wb, "遅い順"));
         // (A row with nothing to be put in order by has no place in it.)
         Assert.Equal("2.0, 2.1, 2.2", V(wb, "版順"));
+        // A row whose cell to go by is empty is said last, as a table's `sort` lists it, whichever way the order runs:
+        // it was left out, and the list said fewer than the rows hold without a word.
+        var some = Book("value 安い順 = list(r.番 sort 額)\nvalue 高い順 = list(r.番 sort 額 desc)\nvalue 最初 = first(r.番 sort 額)\n");
+        Assert.Equal("", Said(some));
+        Assert.Equal("2, 5, 1, 4, 3", V(some, "安い順"));
+        Assert.Equal("4, 1, 2, 5, 3", V(some, "高い順"));
+        Assert.Equal("2", V(some, "最初"));
         Assert.Contains("has no column '無い' to sort by", V(Book("value v = list(r.版 sort 無い)\n"), "v"));
     }
 

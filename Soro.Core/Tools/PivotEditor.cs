@@ -116,7 +116,9 @@ public static partial class PivotEditor
         int start = wb.LineOf(pivot.Decl.At) - 1, end = start + 1;
         while (end < lines.Length && (lines[end].Length == 0 || char.IsWhiteSpace(lines[end][0]))) end++;
         while (end > start + 1 && lines[end - 1].Trim().Length == 0) end--;       // the empty lines after the pivot are not its own
-        var block = lines[start..end].ToList();
+        // (Each statement on one line: a `col` written over several, `col 率 = if(` and the rest under it, was found by
+        // its first line, which is no formula, and a second column was added for what it calculates.)
+        var block = SeveralLines.Of(bookText)?.Joined(start, end) ?? lines[start..end].ToList();
         var indent = block.Skip(1).Select(l => l[..(l.Length - l.TrimStart().Length)]).FirstOrDefault(i => i.Length > 0) ?? "  ";
         int Find(string keyword) => block.FindIndex(1, l => Regex.IsMatch(l, $@"^\s+{keyword}(\s|$)"));
 

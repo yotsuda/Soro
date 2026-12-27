@@ -438,7 +438,7 @@ public static partial class GridEditor
         return said.Count > 0 ? said.Max() : t.Decl.Rows.Count > 0 ? wb.LineOf(t.Decl.Rows[0].At) - 2 : Under(wb, lines, t);
     }
 
-    static readonly Regex ColLine = new(@"^(?<head>\s*(?:hidden\s+)?col\s+[\p{L}_][\p{L}\p{N}_]*)\s*(?::\s*(?<type>[^=]*?))?\s*(?<note>//.*)?$");
+    static readonly Regex ColLine = new(@"^(?<head>\s*(?:hidden\s+)?col\s+[\p{L}_][\p{L}\p{N}_]*\??)\s*(?::\s*(?<type>[^=]*?))?\s*(?<note>//.*)?$");
 
     /// <summary>
     /// The type of a column of the data, said from the preview: the column's `col` line is written anew (`col 単価 : 円`),

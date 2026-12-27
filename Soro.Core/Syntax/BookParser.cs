@@ -166,7 +166,7 @@ public static partial class BookParser
     static int GoOn(string[] lines, int i, int open, System.Text.StringBuilder whole, List<Part>? parts)
     {
         int indent = IndentOf(lines[i]);
-        while (open > 0 && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0 && IndentOf(lines[i + 1]) > indent)
+        while (open > 0 && i + 1 < lines.Length && GoesOn(lines[i + 1], indent))
         {
             i++;
             var read = StripComment(lines[i]);
@@ -178,6 +178,12 @@ public static partial class BookParser
         }
         return i;
     }
+
+    // Whether a line is one that a statement begun `indent` far in, a bracket of it open, goes on over: one further in,
+    // not blank. (The one rule of it, for what cuts a book into statements and for what reads a line so far. A line as
+    // far in as the first is the next statement, the bracket that closes too: every block of a book ends at the first
+    // line no further in, and what finds a block by its lines goes by that. Said where it is written: Closing.)
+    static bool GoesOn(string line, int indent) => line.Trim().Length > 0 && IndentOf(line) > indent;
 
     /// <summary>
     /// What a line of a book gives to a statement written over several: the letters from <c>Start</c> of line <c>Line</c>
@@ -228,7 +234,7 @@ public static partial class BookParser
             for (int j = k + 1; j < at && depth > 0; j++)
             {
                 var next = StripComment(lines[j]).Trim();
-                if (IndentOf(lines[j]) <= indent) { depth = 0; break; }
+                if (!GoesOn(lines[j], indent)) { depth = 0; break; }
                 if (next.Length == 0) continue;
                 Join(whole, next);
                 depth = Open(next, depth);
@@ -257,8 +263,16 @@ public static partial class BookParser
             if (c is '(' or '[') depth++;
             else if (c is ')' or ']' && depth > 0) depth--;
         }
-        return depth;
+        // (A line that ends within a text does not go on: the quote that the next line closed was read as one that
+        // opens, the bracket after it as letters of a text, and `f("a,` over `b")` was f("a, b") without a word.)
+        return quoted != '\0' ? 0 : depth;
     }
+
+    // Said of a line that begins with the bracket that closes one, as other languages set it under the line that opened
+    // it: it is no line of its own (see GoesOn).
+    static string Closing(string keyword) => keyword.Length > 0 && keyword[0] is ')' or ']'
+        ? $": a line that goes on from one with a bracket open is further in than that line, the one that closes it too. Write the `{keyword[0]}` at the end of the line above, or further in"
+        : "";
 
     /// <summary>
     /// Whether a line opens a text: `about` (of the book, or of the table it is under), or `page NAME` at the margin (a tab
@@ -1362,7 +1376,7 @@ public static partial class BookParser
                         case "style": chart.Style = ChartLooks.Named("style", rest); break;
                         // (`line タイムアウト`: a kind and what it draws on one line. Said as two, written out: DESIGN.md §11.110.)
                         default: throw new SyntaxException(ChartDecl.Kinds.Contains(keyword)
-                            ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it, or without it every column of numbers is drawn)")}"
+                            ? $"the kind and the columns are two lines under a chart: `kind {keyword}`{(rest.Length > 0 ? $", then `y {rest.Trim()}`" : " (and `y COLUMN, …` under it; `y *`: every column of numbers)")}"
                             : $"unknown keyword '{keyword}' under chart (kind, y, x, by, line, fit, error, bins, xlabel, ylabel, xmin, ymin, xlog, ylog, legend, colors, style, note, about)");
                     }
                 }
@@ -1846,7 +1860,8 @@ public static partial class BookParser
                 }
 
                 default:
-                    throw new SyntaxException($"unknown keyword '{keyword}' (at the left edge: {string.Join(", ", MarginWords)})");
+                    throw new SyntaxException(Closing(keyword) is { Length: > 0 } closing ? $"'{keyword}' begins no line{closing}"
+                        : $"unknown keyword '{keyword}' (at the left edge: {string.Join(", ", MarginWords)})");
             }
         }
 
@@ -2645,6 +2660,7 @@ public static partial class BookParser
                 default:
                     // (Further in than the lines of the block: what was meant to go on from the line above, `col x = a +`
                     // and `b` under it. Only a bracket left open goes on: DESIGN.md §11.493, §11.504.)
+                    if (Closing(keyword) is { Length: > 0 } closing) throw new SyntaxException($"'{keyword}' begins no line{closing}");
                     throw new SyntaxException($"unknown keyword '{keyword}' under {(table.IsPivot ? $"pivot ({pivotWords})" : $"table ({tableWords})")}"
                         + (indent >= 4 ? ". If it goes on from the line above: a line goes on over the next only where it ends with a bracket open, `col x = (a +` and `b)` under it" : ""));
             }

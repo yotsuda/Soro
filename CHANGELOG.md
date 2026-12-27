@@ -23,6 +23,17 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A number turned into another unit comes out even where it is even** (DESIGN §11.507): `36km/h in m/s`
+  was shown as 10 m/s and was not equal to `10m/s`, and so `1200円/ダース in 円/個` and any unit under the line that is
+  so many of another by a number whose inverse is no decimal (60, 3600, 12, 7): it is multiplied first and divided
+  once. A unit too many of another for a number (`1Gm4 in m4`) is said (SR304), where it ended the calculation.
+  Two numbers of one kind in two units, added or compared (`1人年 + 6人月`, `1m = 100cm`), are told the `in` that
+  makes them one. **Answers change**: `list(id sort took)` lists the rows whose `took` is empty too, last, as a
+  table's `sort` does (they were left out without a word); `avg(price weight qty)` leaves out a cell an `exclude`
+  leaves out, as `avg(price)` does (it said the value is empty). **Refused now**: a line that ends within a text
+  and goes on (`f("a,` over `b")` was read as `f("a, b")`). A `)` set under the line that opened its bracket is told
+  where it goes; a pivot changed from the preview finds a `col` written over several lines; the type of a `col NAME?`
+  is set from the preview on its own line.
 - `[books]` **A `note` under a `subset` says what the subset is** (DESIGN §11.506), shown under it where the book is
   read back. A function that is none is offered those its name begins first (`countn`: `countNumbers`, not `count`);
   `list(x, ";")` and `list(x last 2)` are told what `list` does; a unit named as a number's 万, 億 or 兆 and a unit

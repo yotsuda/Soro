@@ -45,6 +45,19 @@ public sealed class SeveralLines
         return several.Count == 0 ? null : new SeveralLines(lines, several);
     }
 
+    /// <summary>
+    /// The lines of the book from one to before another, each statement of them on one line and the lines it went on
+    /// over left out: for what writes a whole block anew by its statements (a pivot's, PivotEditor), where a statement
+    /// found by its first line alone was half of one.
+    /// </summary>
+    public List<string> Joined(int from, int to)
+    {
+        var joined = new List<string>();
+        for (int k = from; k < to; k++)
+            if (!_several.Any(s => s.Closed && k > s.First && k <= s.Last)) joined.Add(_flat[k]);
+        return joined;
+    }
+
     /// <summary>A place of the book as it is written, in <see cref="Text"/>: of a line a statement goes on over, where that letter stands on the statement's one line.</summary>
     public (int Line, int Character) There(int line, int character)
     {
