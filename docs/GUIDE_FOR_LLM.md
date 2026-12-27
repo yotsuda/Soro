@@ -578,7 +578,7 @@ Of a few marks or moments, the rows of each come under it.
 - What is calculated, filtered and copied reads the data as it is. What is written out is masked: a
   table as CSV, and a workbook, which then holds values and no formulas. `‹secret›` written back
   into a cell is refused.
-- For logs write it at the margin: a table added later needs no line.
+- For logs write it under `book`: a table added later needs no line.
 
 ### 3.8 Functions of texts, rows and times
 
@@ -875,7 +875,8 @@ view byMonth from monthly    chart cumulativeTrend from monthly    chart amountB
   one on another: parts of each whole), `hist` (how many rows have a value of `y` in each bin, `bins 0.05s`
   wide; left out, a width is found), `line`, `area` (a line with what is under it filled) and `pie`
   (the parts of one whole: one `y` column, a slice for each row, no `by`; what is below 0 has no
-  slice, and is said). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (one mark for each
+  slice, and is said). The other lines under it are the same for every kind: `y COLUMN, …` the numbers drawn (`y *`: every column of
+  numbers, those a pivot spreads `across` too; one mark for each
   row of the table, in the order it lists them: a pivot's `sort` and `top` too), `x COLUMN` what they are drawn along (left out: the key), `by COLUMN` one
   series for each value of that column, of one column drawn. Chart a pivot, not raw rows: at most
   500 places along the bottom are drawn.

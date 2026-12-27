@@ -23,6 +23,13 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **What is written where it does not stand is said with where it does** (DESIGN §11.504: books written
+  from the guide alone after the review of the grammar). A type before the formula (`value budget : 円 = 450万円`,
+  `col b : 円 = a * 2`) was "is not a name" and "is not a unit"; a `note` under a `subset` was told how a `col` is
+  written; a formula that goes on over the next line with no bracket open, a chart's title on its first line, two
+  units no line turns into one another (it said `unit 円 = 20人日` whatever the two were), and a long text refused
+  (told both to send it whole again and to fix it by `edits`) each say the one thing to write. The guide has `y *`,
+  and says `mask secrets` for logs stands under `book`; `in` of a question takes a test by its name.
 - `[books]` **A unit is said before it is written: `unit 円`, `unit 人月 = 20人日`** (DESIGN §11.489, of a review
   of the grammar). A unit was any name: `col fee : 園` beside `: 円` was a second unit and said nothing until the two
   met in a sum, and what was written for a type that is none, `: integer`, `: string`, `: level`, was a unit of that

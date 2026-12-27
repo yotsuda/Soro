@@ -394,7 +394,7 @@ public static class BookTools
     public static string Explain(
         [Description("The book's absolute path (.soro).")] string path,
         [Description("The cell: TABLE[KEY].COLUMN, with text keys in double quotes; or its row by what it is, first(TABLE where …).COLUMN, MARK.COLUMN; or a value by its name.")] string cell,
-        [Description("Optional: the name of a scenario or the title of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null,
+        [Description("Optional: the name of a scenario or of a test of the book. The cell is then explained as the book has it there (why a test failed, how a scenario came to its number).")] string? @in = null,
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_explain", () =>
     {
@@ -428,7 +428,7 @@ public static class BookTools
         [Description("`TABLE`, `TABLE where CONDITION`, `TABLE show COLUMN, COLUMN [where CONDITION]`, an expression, or several expressions with commas between them (`slope, g, text(g, \"0.000000\")`: each answered), a question of a table last among them (`count(A), max(A.ms), TABLE show … where …`). Several questions in one call, a `;` between them (`logs show n = count() by level; jobs where took > 10min top 5`): each answered under itself.")] string query,
         [Description("The most rows to list (default 50).")] int rows = 50,
         [Description("List each row with where it is written, as a last column `at` (`db.csv:3`): to report a row by its file and line, or to write `mark at` for it. Default: so for the rows of a table that reads files, not for a pivot or a table written in the book. (A list of marked rows always has it.)")] bool? places = null,
-        [Description("Optional: the name of a scenario or the title of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
+        [Description("Optional: the name of a scenario or of a test of the book. The question is then asked of the book as it is there.")] string? @in = null,
         [Description("Optional: the most places a cell takes in the rows listed (default: 120, and more where the row has room, up to 320 places a row, so `logs show time, message` gives some 290 of the message; a kanji takes two): 600 to read the messages of a log further without `left(message, 300)` in the question.")] int? width = null,
         IProgress<ProgressNotificationValue>? progress = null)
         => Reported("soro_query", () =>

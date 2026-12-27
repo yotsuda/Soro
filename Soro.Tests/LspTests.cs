@@ -348,7 +348,11 @@ public class LspTests
         for (int version = 3; version <= 8; version++)
             await rpc.NotifyWithParameterObjectAsync("textDocument/didChange", new { textDocument = new { uri, version }, contentChanges = new[] { new { text = Book(version) } } });
         var shown = new List<int>();
-        while (client.Previews.TryTake(out var p, TimeSpan.FromSeconds(3))) { shown.Add(p.GetProperty("version").GetInt32()); if (shown[^1] == 8) break; }
+        // (Waited for as long as it takes, which is no time when the last is shown: with every other test running beside
+        // it, none came within 3 seconds, twice in the whole run of Release and never alone, and the test said so by an
+        // index out of range. What it holds is that the last is shown and not each one, not how soon. 2026-12-27.)
+        while (client.Previews.TryTake(out var p, TimeSpan.FromSeconds(30))) { shown.Add(p.GetProperty("version").GetInt32()); if (shown[^1] == 8) break; }
+        Assert.True(shown.Count > 0, $"no version was shown within 30 s of the last typed (one version takes {one} ms)");
         // (The messages are heard while a version is calculated: those typed meanwhile give it up. Not each of the six is
         // shown, as they were one by one; one given up may be the next's start and be done soon, so not only the last:
         // DESIGN.md §11.39.)

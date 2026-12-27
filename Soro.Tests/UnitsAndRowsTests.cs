@@ -62,7 +62,7 @@ public class UnitsAndRowsTests
     [InlineData("value v = 2 in m", "SR302", "a plain number, so it is in no unit")]
     [InlineData("value v = 20cm in s", "SR302", "which is not of the kind of s")]
     [InlineData("value v = 300円 in ドル\nunit 円\nunit ドル", "SR302", "the book does not say how many ドル that is: '円' is a unit of its own kind")]
-    [InlineData("value v = 300円 in ドル\nunit 円", "SR201", "unknown unit 'ドル' in 'ドル'")]
+    [InlineData("value v = 300円 in ドル\nunit 円", "SR201", "unknown unit 'ドル'. A unit")]
     [InlineData("value v = \"a\" in m", "SR303", "turns a number of a unit into another")]
     [InlineData("value v = 20cm in m >= 0.2m", "", "")]
     public void What_cannot_be_turned_is_said(string line, string code, string says)

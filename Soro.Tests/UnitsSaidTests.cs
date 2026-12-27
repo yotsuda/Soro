@@ -33,7 +33,10 @@ public class UnitsSaidTests
         Assert.Contains("'園' is not a unit the book says, nor a type", Said(typed));
         Assert.Contains("'件' is not a unit the book says (in '円/件')", Said(typed));
         // After `in`, and in what a question asks.
-        Assert.Contains("unknown unit 'ドル' in 'ドル'", Said(Book("unit 円\nvalue v = 100円 in ドル\n")));
+        Assert.Contains("unknown unit 'ドル'. A unit of the book's own", Said(Book("unit 円\nvalue v = 100円 in ドル\n")));
+        // (One it may have been: asked once, with no point after the question. Not the unit whose own line writes it.)
+        Assert.Contains("unknown unit '万円': did you mean '円'? A unit of the book's own", Said(Book("unit 円\nvalue v = 100円 in 万円\n")));
+        Assert.Contains("unknown unit '人日' in `unit 人月 = 20人日`. A unit of the book's own", Said(Book("unit 人月 = 20人日\n")));
         Assert.Contains("unknown unit '園'", wb.Query("100園 + 予算"));
         Assert.Contains("4,500,100 円", wb.Query("100円 + 予算"));
         // (A book that cannot be read: not written by a proposal, nor exported.)
@@ -89,8 +92,14 @@ public class UnitsSaidTests
         Assert.Equal(["60 人日", "120 人日", "1.5 人月", "40,000 円/人日", "3 h", "18.52 km/h"], new[] { "月", "年", "逆", "単価", "授業", "速さ" }.Select(n => V(wb, n)));
         // A type checks a unit and does not change it, as ever; what is not of a kind says what the margin may say.
         Assert.Contains("cannot compare a number in 人月 with a number in 人日", Said(Book("unit 人日\nunit 人月 = 20人日\ncheck 3人月 = 60人日\n")));
-        Assert.Contains("the book does not say how many 人日 that is: '人月' is a unit of its own kind. Say it at the margin, as so many of another (unit 人月 = 20人日)",
+        Assert.Contains("the book does not say how many 人日 that is: '人月' is a unit of its own kind. Where one 人月 is so many 人日, say so at the margin (unit 人月 = <how many>人日)",
             Said(Book("unit 人日\nunit 人月\nvalue v = 3人月 in 人日\n")));
+        // (The line it says is of the two units asked about, and of one that only one of them is made of: it was
+        // `unit 円 = 20人日` of 人月 and 円, and of 円/人月 and 円/人日 the 円 both have.)
+        Assert.Contains("'円' is a unit of its own kind. Where one 円 is so many 人月, say so at the margin (unit 円 = <how many>人月)",
+            Said(Book("unit 円\nunit 人日\nunit 人月 = 20人日\nvalue v = 3人月 in 円\n")));
+        Assert.Contains("'人月' is a unit of its own kind. Where one 人月 is so many 人日, say so at the margin (unit 人月 = <how many>人日)",
+            Said(Book("unit 円\nunit 人日\nunit 人月\nvalue v = 80万円/人月 in 円/人日\n")));
         Assert.Contains("which is not of the kind of m", Said(Book("value v = 3kg in m\n")));
     }
 
@@ -163,6 +172,7 @@ public class UnitsSaidTests
     [InlineData("value v = 1 : integer", "", "SR218: 'integer' is not a type: a whole number is `int`")]
     [InlineData("value v = first(t) : t", "", "SR218: 't' is a table: after a value's formula stands a type or a unit")]
     [InlineData("value v = 1 :", "", "SR110: after `:`, what the value must be")]
+    [InlineData("value v : 円 = 450万円", "", "SR110: a value's type stands after its formula, as a calculated column's: value v = 450万円 : 円")]
     public void A_value_says_its_type_after_its_formula_as_a_column_does(string line, string comes, string says)
     {
         var wb = Book($"unit 円\ntable t\n  col a : int\n  - 1\n{line}\n");
@@ -172,6 +182,30 @@ public class UnitsSaidTests
             Assert.Equal(comes, V(wb, "v"));
         }
         else Assert.Contains(says, string.Join("\n", wb.Diagnostics.Select(d => $"{d.Code}: {d.Message}")));
+    }
+
+    // What a writer of the grammar as it is now writes where it does not stand, found by writing books from the guide
+    // alone after the review of 2026-12-27: each was said as something else (DESIGN.md §11.504).
+    [Fact]
+    public void What_is_written_where_it_does_not_stand_is_said_with_where_it_does()
+    {
+        // A column's type before its formula: it was "'円 = a * 2' is not a unit".
+        Assert.Contains("a calculated column's type stands after its formula: col b = a * 2 : 円", Said(Book("unit 円\ntable t\n  col a : 円\n  col b : 円 = a * 2\n  - 1\n")));
+        Assert.Empty(Book("table t\n  col a : datetime \"yyyy=MM=dd\"\n  - 2027=01=05\n").Diagnostics.Where(d => d.Code == "SR110"));
+        // A note under a subset: it was read as a column's, "write: col NAME : TYPE, or col NAME = EXPRESSION".
+        Assert.Contains("'big' is a subset: what its rows are is said by its name and its condition", Said(Book("table t\n  col a : int\n  subset big where a > 1\n    note \"the big ones\"\n  - 1\n")));
+        // A formula that goes on over the next line with no bracket open: said under the line that was to go on.
+        Assert.Contains("a line goes on over the next only where it ends with a bracket open", Said(Book("table t\n  col a : int\n  col b = a +\n      a\n  - 1\n")));
+        Assert.DoesNotContain("goes on over the next", Said(Book("table t\n  col a : int\n  colour b\n  - 1\n")));
+        // A chart's title on its first line, as a page's is.
+        Assert.Contains("what it is called in place of its name is a line under it too, `title \"…\"`", Said(Book("table t\n  key k\n  col a : int\n  - x, 1\nchart c \"題\" from t\n  kind bar\n  y a\n")));
+        // A text refused that is kept says one thing of what to send next, not two.
+        var path = Path.Combine(TestDirs.New(), "new.soro");
+        var (ok, said) = BookWriter.Propose(path, "table x from\n" + string.Concat(Enumerable.Repeat("// a line\n", 20)), null, 5);
+        Assert.False(ok);
+        Assert.Contains("there is no file yet (how to fix the text is said under these)", said);
+        Assert.Contains("give `edits` with `draft: true`", said);
+        Assert.DoesNotContain("give the whole `text` again", said);
     }
 
     [Fact]

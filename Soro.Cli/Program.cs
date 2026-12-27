@@ -100,7 +100,7 @@ for (int i = 1; i < args.Length; i++)
     else if (i + 1 < args.Length && !options.Any(o => o.Name == args[i + 1])) said[option.Name] = args[++i];
     else
     {
-        Console.Error.WriteLine(option.Name == "--in" ? "--in takes the name of a scenario or the title of a test" : option.Name == "--tab" ? "--tab takes the name of a page, a table or a view of the book" : "--rows takes a number, 0 or more");
+        Console.Error.WriteLine(option.Name == "--in" ? "--in takes the name of a scenario or of a test" : option.Name == "--tab" ? "--tab takes the name of a page, a table or a view of the book" : "--rows takes a number, 0 or more");
         return 2;
     }
 }

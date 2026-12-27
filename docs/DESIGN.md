@@ -16647,3 +16647,50 @@ chart years from byYear
 - **名前を探す所も同じ本文で**（前からの穴）: 参照を探す（Shift+F12）・同じ名前の強調（`Refactor.Said`）は、列の名前を**続きの行の上では見つけなかった**（行ごとに `Names.At` に尋ね、続きの行は「どの文の行か」が分からない）。F2 と Ctrl+クリックも、続きの行の上の名前では「名前でない」。`Refactor.Said` と新しい `Refactor.NameAt`（言語サーバーの `NameAt` が呼ぶ: F2 の用意・改名・定義へ）は、場所を 1 行の本文の場所に移し（`SeveralLines.There`）、見つけた場所を元の行へ戻す（`Here`）。コメントの中の場所は、名前の無い所になる。
 - **触っていないもの**: `Paste`（本の文を変えない）、`PivotEditor`（ピボットの塊を丸ごと書き直す）、`Refactor.SubsetOf`（条件を subset に抜き出す電球: 条件が複数行にまたがる文では、行ごとに探すので見つけない。誤りにはならない）、`BookWriter` の `old`/`new`（字で探す）、ホバーと補完（補完は §11.493 の `WholeBefore`）。
 
+
+### 11.504 文法レビューの直し（§11.489〜§11.500）を、手引きだけで書いて確かめた（2026-12-27）
+
+利用者:「最近、大きく文法を修正した。この修正はうまくいっただろうか。簡潔で一貫していて使いやすい文法になったかな。実装は上手にできただろうか」。§11.467 と同じやり方: 会話を消した直後に、開発ビルドの手引き（`write`）だけを読み、答えを手で計算できる小さなデータに本を書いた。その後、新しい書き方の「置き場所違い・ほかの言語の書き方・似た書き方」を 1 冊にまとめて当て、断りの文を読んだ。
+
+**書いた本**（スクラッチ。答えは手計算と一致）
+
+| 本 | 使った新しい文法 | 結果 |
+|---|---|---|
+| 見積もり | `book` の下の設定、`unit`（`人月 = 20人日`）と `in`、`value … : 円`、`col NAME?`、括弧の継続、`avg(X weight W)`、`list`・`listDistinct`、chart の `kind`・`y`、solve・scenario・test の `note`、`scenario NAME "LABEL"`・`test NAME "WORDS"`、`page NAME "TITLE" attach sources, evidence`、`{{ solve NAME }}` | 1 度も断られず、check 5・主張 2・test 1 が最初から成り立った |
+| ログ 2 つ | `book` の下の `zone`・`times`、`written +00:00`、`: level`、`col NAME?`（ファイルの表と複数の元の表）、`listDistinct(source())`、`kind pie` | 文法では断られず（わざと書いたキーなしの行の名指しだけ）、UTC のログが +09:00 に動き、`WARNING`・`E`・`Information` が Warn・Error・Info に |
+
+**見立て**: 文法は良くなった。効いたのは 3 つ: (1) 行の範囲を字下げが言う（`book` の下 = 本全体、表の下 = その表）ので、`zone`・`mask`・`readonly` の「どの範囲か」を覚えなくてよい。(2) 単位が宣言になり、型の位置の書き間違い（`: string`・`: 園`）がその行で止まる。(3) 名前で引き題で見せる形が test・scenario・page・check で 1 つ。置き場所違いの断りは、どれも行き先の書き方を言った（`written` を `book` の下・本に書いた表の下に、`zone` をファイルの表の下・左端に、`book` を 2 度、`unit m`、`sum(… weight …)`、`test 言葉だけ`、同じ名前の scenario と test、`attach charts`、`y *, 列`）。
+
+**直したもの**（どれも断りの文か説明。文法は変えていない）
+
+| 書いたもの | 前 | 今 |
+|---|---|---|
+| `value 予算 : 円 = 450万円`（名前に型を付ける言語の書き方） | 「'予算 : 円' is not a name」と、ファイルの列の名付け方 | 「a value's type stands after its formula…: value 予算 = 450万円 : 円」 |
+| `col b : 円 = a * 2` | 「'円 = a * 2' is not a unit」 | 「a calculated column's type stands after its formula: col b = a * 2 : 円」 |
+| `subset` の下の `note` | 列の添え書きとして読み直され「write: col NAME : TYPE, or …」 | subset であること、言うのは名前と条件（と `//`）であること |
+| 括弧なしで次の行へ続けた式（`col b = a +` と、その下の `a`） | 「the expression ends too early」と「unknown keyword 'a' under table (…)」 | 2 つ目の文の終わりに、続くのは括弧が開いた行だけであること（字下げが 4 以上の知らない語のとき） |
+| `chart c "題" from t` | 「write: chart NAME from TABLE…」 | それに、題は下の `title "…"` であること |
+| `3人月 in 円`、`80万円/人月 in 円/人日`（換算の無い単位） | 「unit 円 = 20人日」（どの 2 つの単位でも同じ行。両方が持つ 円 を名指した） | 尋ねた 2 つの単位で、片方だけが持つ単位について「unit 人月 = <how many>人日」 |
+| `unit 人月 = 20人日`（人日 が未宣言） | 「did you mean '人月'?.」（自分の行の単位を勧め、`?.`） | 自分は勧めない。問いの後ろに点を打たない |
+| `x in ドル` | 「unknown unit 'ドル' in 'ドル'」 | 「unknown unit 'ドル'」 |
+| 20 行以上の新しい本が断られたとき | 「give the whole `text` again」と「give `edits` with `draft: true`」の両方 | 後ろだけ |
+| 手引き 3.7 | 「For logs write it at the margin」（§11.490 の前の置き場所） | 「under `book`」 |
+| 手引き 6 章 | `y *` が載っていなかった（`across` のピボットの図は、SR233 の文を読むまで書けない） | 載せた |
+| `soro_query`・`soro_explain` の `in` の説明、CLI の `--in` | 「the title of a test」（§11.491 の前） | 「the name … of a test」 |
+
+検査は `UnitsSaidTests`（`What_is_written_where_it_does_not_stand_is_said_with_where_it_does` と、既存の 3 つの期待値）。
+
+**見て、変えなかったもの**
+
+| 見たもの | 理由 |
+|---|---|
+| chart の題だけ `title "…"` の行で、page・test・scenario・check は名前の後ろの `"…"` | 一貫していない継ぎ目として残る。chart は `xlabel`・`ylabel`・`legend` と並ぶ行なので今の形にも筋はある。揃えるなら `chart NAME "TITLE" from TABLE` にして `title` を消す（補完・`soro/chart/set`・見本・手引きも）: 利用者と決める |
+| `subset` の下の `note` を受ける | 受けるなら見せる所（`soro_readBook` の subset の行、プレビュー）も要る。求められてから |
+| `{{ solve NAME }}` の `1,000,000 円 ✓` | ✓ は「条件が成り立つ」で「最適」ではない（§11.496 が決めたとおり）。読み手には最適に見えうる: 手引きは言っている。試用で誤読が出たら、✓ の言葉を変える |
+| `countn(x)` に「did you mean count?」と fix | 古い名前を見分ける枝は足さない（§11.288 の線引き）。ただし fix が意味を変える（数の個数 → 行の数）: 近い名前の勧めを、前方一致（`countNumbers`）も見る形にするかは別に決める |
+| `list(x, ";")`・`list(x last 2)` | 区切りは `, ` で 1 つ（§11.499）。断りは「expected ')'」「`last N` is said of the aggregates over rows (…)」で、訳は言わない |
+| `unit 万円 = 10000円` と書けて、`450万円` は 450万 の 円 と読む | 量は同じ。`unit 万円`（換算なし）と書くと `450万円` と `: 万円` が別の単位になる: 万・億で始まる単位の名前を断るかは決めていない |
+| ファイルが無い表に `hidden col x?` だけのとき「SR205 line 0」 | 無いファイルの後の連鎖。場所が 0 |
+
+**実装の見立て**: 新しい文法は、既存の 1 か所に寄せて作ってある（重みは `Arg` の中、単位は事実 `UnitsSaid`、値の型は列と同じ `Typed`、複数行の文は 1 行にした本文）。この回に当てた 50 余りの書き方で、計算の誤りと黙って違う意味になるものは見つからなかった。見つけたのは断りの文と、手引き・説明の古い 3 か所（置き場所を変えたときの字の探し漏れ）。**文法の語の置き場所や名前を変えたら、手引き・道具の説明（`BookTools` の `Description`、CLI の文）も字で探す**（§11.291 の「見本も字で探す」と同じ）。
+

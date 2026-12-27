@@ -1699,7 +1699,12 @@ public static partial class BookParser
                     {
                         int eq = rest.IndexOf('=');
                         if (eq < 0) throw new SyntaxException("write: value NAME = EXPRESSION");
-                        var name = RequireName(rest[..eq].Trim());
+                        // (`value 予算 : 円 = 450万円`, as the languages that type a name write it: said with where the type
+                        // stands. It was "'予算 : 円' is not a name", with how a file's column is named. DESIGN.md §11.504.)
+                        string left = rest[..eq].Trim();
+                        if (left.IndexOf(':') is > 0 and var typed && Lexer.IsName(left[..typed].Trim()) && left[(typed + 1)..].Trim().Length > 0)
+                            throw new SyntaxException($"a value's type stands after its formula, as a calculated column's: value {left[..typed].Trim()} = {rest[(eq + 1)..].Trim()} : {left[(typed + 1)..].Trim()}");
+                        var name = RequireName(left);
                         // (`value g = … : m/s²`: its type after its formula, as a calculated column's.)
                         string said = rest[(eq + 1)..];
                         int colon = TypeColon(said);
@@ -1829,7 +1834,8 @@ public static partial class BookParser
                 case "chart":
                 {
                     var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: chart NAME from TABLE, and under it `kind bar` (or line, pie…) and `y COLUMN, …` (the numbers it draws)");
+                    if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: chart NAME from TABLE, and under it `kind bar` (or line, pie…) and `y COLUMN, …` (the numbers it draws)"
+                        + (rest.Contains('"') ? "; what it is called in place of its name is a line under it too, `title \"…\"`" : ""));
                     var chart = new ChartDecl(RequireName(parts[0]), RequireName(parts[2]), s);
                     book.Charts.Add(chart);
                     return chart;
@@ -2609,6 +2615,9 @@ public static partial class BookParser
                     // Further in, under a column: the column's (the column read again with it, as one with a note).
                     if (indent >= 4 && _lastCol != null)
                     {
+                        // (Under a subset: it was read as the note of a column written `col NAME where …`, and said how a
+                        // `col` is written. DESIGN.md §11.504.)
+                        if (_lastCol.Subset) throw new SyntaxException($"a `note` further in is of the column it stands under, and '{_lastCol.Name}' is a subset: what its rows are is said by its name and its condition (more, in a `// …` after it)");
                         var col = _lastCol;
                         string said = Words(col.At.Text).After;
                         var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, Said(keyword, rest)));
@@ -2625,7 +2634,10 @@ public static partial class BookParser
                     return null;
 
                 default:
-                    throw new SyntaxException($"unknown keyword '{keyword}' under {(table.IsPivot ? $"pivot ({pivotWords})" : $"table ({tableWords})")}");
+                    // (Further in than the lines of the block: what was meant to go on from the line above, `col x = a +`
+                    // and `b` under it. Only a bracket left open goes on: DESIGN.md §11.493, §11.504.)
+                    throw new SyntaxException($"unknown keyword '{keyword}' under {(table.IsPivot ? $"pivot ({pivotWords})" : $"table ({tableWords})")}"
+                        + (indent >= 4 ? ". If it goes on from the line above: a line goes on over the next only where it ends with a bracket open, `col x = (a +` and `b)` under it" : ""));
             }
         }
     }
@@ -3154,6 +3166,9 @@ public static partial class BookParser
         else if (tail.StartsWith(':'))
         {
             type = tail[1..].Trim();
+            // (`col 金額 : 円 = 数量 * 単価`: the type before the formula. It was "'円 = 数量 * 単価' is not a unit".)
+            if (IndexOutsideQuotes(type, "=") is > 0 and var eq && type[(eq + 1)..].Trim().Length > 0 && type[eq - 1] is not ('<' or '>' or '!'))
+                throw new SyntaxException($"a calculated column's type stands after its formula: col {name} = {type[(eq + 1)..].Trim()} : {type[..eq].Trim()}");
         }
         else if (tail.Length > 0)
         {

@@ -46,11 +46,12 @@ public sealed partial class Workbook
     }
 
     /// <summary>Said after a unit nobody has said: the line that says it, the one that may have been meant, and the units the book has.</summary>
-    internal string UnitHow(string name)
+    internal string UnitHow(string name, string? saying = null)
     {
-        string meant = Meant(name, Decl.Units.Keys);
+        // (Not the unit whose own line writes it: `unit 人月 = 20人日` was asked whether 人月 was meant.)
+        string meant = Meant(name, Decl.Units.Keys.Where(k => k != saying));
         string has = Decl.Units.Count == 0 ? "" : $" (the book's units: {string.Join(", ", Decl.Units.Keys.Take(12))}{(Decl.Units.Count > 12 ? ", …" : "")})";
-        return $"{meant}. A unit of the book's own is said at the margin, `unit {name}`{has}; Soro knows the SI's units with their prefixes, the litre and s, ms, min, h, d";
+        return $"{meant}{(meant.Length == 0 ? "." : "")} A unit of the book's own is said at the margin, `unit {name}`{has}; Soro knows the SI's units with their prefixes, the litre and s, ms, min, h, d";
     }
 
     // What is said of the `unit` lines themselves, when the tables are known: a name a table has, a unit made of one
@@ -62,7 +63,7 @@ public sealed partial class Workbook
             if (_tables.ContainsKey(u.Name))
                 Error("SR202", $"'{u.Name}' is a table and a unit: after `:` it could be either (the rows of the table, a number of the unit). Give one of them another name", u.At);
             if (u.Of == null) continue;
-            if (Unsaid(u.Of) is { } unsaid) Error("SR201", $"unknown unit '{unsaid}' in `{u.At.Text.Trim()}`{UnitHow(unsaid)}", u.At);
+            if (Unsaid(u.Of) is { } unsaid) Error("SR201", $"unknown unit '{unsaid}' in `{u.At.Text.Trim()}`{UnitHow(unsaid, u.Name)}", u.At);
             else if (Based(Unit.Of(u.Name)) == null) Error("SR305", $"the unit '{u.Name}' is said by itself, through the units it is so many of: one of them is a unit of its own (`unit NAME`)", u.At);
         }
     }
@@ -107,7 +108,9 @@ public sealed partial class Workbook
             // (`id in 失敗`, a table where a unit is written: said where it is worked out, with how that is asked.)
             if (!OfTheBook(unit) || at is TextLit { Value: var name } && _tables.ContainsKey(name)) continue;
             own = true;
-            if (wrong == null && Unsaid(unit) is { } unsaid) wrong = Err("SR201", $"unknown unit '{unsaid}' in '{ctx.Formula.Slice(at)}'{UnitHow(unsaid)}");
+            // (After `in` the unit is all that is written there: it was "unknown unit 'ドル' in 'ドル'".)
+            if (wrong == null && Unsaid(unit) is { } unsaid)
+                wrong = Err("SR201", $"unknown unit '{unsaid}'{(ctx.Formula.Slice(at) is var where && where != unsaid ? $" in '{where}'" : "")}{UnitHow(unsaid)}");
         }
         if (own) NoteUnits();
         return wrong;
@@ -117,8 +120,14 @@ public sealed partial class Workbook
     // two is the book's own (how many of the other it is can be said there), else that they are two kinds.
     string NotOfAKind(string said, Unit from, Unit to, string toWritten)
     {
-        string? own = from.Parts.Concat(to.Parts).Select(p => p.Name).FirstOrDefault(n => Decl.Units.GetValueOrDefault(n) is { Of: null });
-        return own == null ? $"'{said}' is in {from}, which is not of the kind of {toWritten}"
-            : $"'{said}' is in {from}, and the book does not say how many {toWritten} that is: '{own}' is a unit of its own kind. Say it at the margin, as so many of another (unit {own} = 20人日), or write the factor, {said} / 1{from} * <how many>{toWritten}";
+        // (Of the units only one of the two is made of: what both have is not what keeps them apart. And the line said is
+        // of the two units asked about: it was `unit 円 = 20人日` whatever they were. DESIGN.md §11.504.)
+        var here = from.Parts.Select(p => p.Name).ToList();
+        var there = to.Parts.Select(p => p.Name).ToList();
+        string? own = here.Except(there).Concat(there.Except(here)).FirstOrDefault(n => Decl.Units.GetValueOrDefault(n) is { Of: null });
+        if (own == null) return $"'{said}' is in {from}, which is not of the kind of {toWritten}";
+        var others = (here.Contains(own) ? there.Except(here) : here.Except(there)).ToList();
+        string other = others.Count == 1 ? others[0] : "<another unit>";
+        return $"'{said}' is in {from}, and the book does not say how many {toWritten} that is: '{own}' is a unit of its own kind. Where one {own} is so many {other}, say so at the margin (unit {own} = <how many>{other}); else write the factor, {said} / 1{from} * <how many>{toWritten}";
     }
 }

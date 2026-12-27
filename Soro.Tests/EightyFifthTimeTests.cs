@@ -90,7 +90,10 @@ public class EightyFifthTimeTests
     [Fact]
     public void Hex_taken_for_a_type_says_how_a_code_in_hex_is_read()
     {
-        var wb = new Workbook(Read + "  col code : hex = match(message, \"\\((0x\\w+)\\)\")\n", Folder());
+        // (The type before the formula, as it was written, is said first with where a type stands: DESIGN.md §11.504.)
+        var before = new Workbook(Read + "  col code : hex = match(message, \"\\((0x\\w+)\\)\")\n", Folder());
+        Assert.Contains(before.Diagnostics, d => d.Code == "SR110" && d.Message.Contains("col code = match(message, \"\\((0x\\w+)\\)\") : hex"));
+        var wb = new Workbook(Read + "  col code = match(message, \"\\((0x\\w+)\\)\") : hex\n", Folder());
         Assert.Contains(wb.Diagnostics, d => d.Code == "SR218" && d.Message.Contains("hex(code) is its number"));
         var ok = new Workbook(Read + "  col code = match(message, \"\\((0x\\w+)\\)\")\n", Folder());
         Assert.Equal("6", Answer(ok, "count(logs where hex(code) = 0x80070005)"));

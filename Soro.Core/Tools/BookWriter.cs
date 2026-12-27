@@ -204,7 +204,7 @@ public static partial class BookWriter
         else if (text != null)
         {
             Refused[full] = (text, DateTime.UtcNow);
-            if (text.Count(c => c == '\n') >= 20) message += "\n\nThe text is kept for ten minutes: to fix it, give `edits` with `draft: true` (each `old` found in this text), and it is proposed whole again without being sent.";
+            if (Kept(text)) message += "\n\nThe text is kept for ten minutes: to fix it, give `edits` with `draft: true` (each `old` found in this text), and it is proposed whole again without being sent.";
         }
         // (Edits whose book cannot be read: the book with them made is kept as a whole text refused is, and the fix is
         // made in it. Three edits were refused for a line of one of them, and all three were sent again: `draft` was of a
@@ -288,6 +288,9 @@ public static partial class BookWriter
     }
 
     // (`fresh`: the whole text stands where a book was that was not read, and is answered as a book made now.)
+    /// <summary>Whether a whole text refused is said to be kept, to be fixed by `edits` with `draft`: one of twenty lines or more (a shorter one is sooner sent again).</summary>
+    static bool Kept(string text) => text.Count(c => c == '\n') >= 20;
+
     static (bool Written, string Message) Proposed(string path, string? text, IReadOnlyList<TextEdit>? edits, int rows, bool brief, bool fresh, out string? edited)
     {
         edited = null;
@@ -484,7 +487,11 @@ public static partial class BookWriter
         var blocking = wb.Diagnostics.Where(d => d.Severity == Severity.Error && (d.Code.StartsWith("SR1") || d.Code.StartsWith("SR2"))).ToList();
         if (blocking.Count > 0)
             return (false, $"Not written: the book cannot be read as it stands. Fix these and propose it again"
-                + (File.Exists(full) ? " (the book on the disk is as it was)" : ": there is no file yet, so give the whole `text` again (`edits` change a book that is on the disk)")
+                // (A text that is kept is fixed by `edits` with `draft`, as is said under the findings: "give the whole text
+                // again" above them said the other thing of the same refusal. DESIGN.md §11.504.)
+                + (File.Exists(full) ? " (the book on the disk is as it was)"
+                    : text != null && Kept(text) ? ": there is no file yet (how to fix the text is said under these)"
+                    : ": there is no file yet, so give the whole `text` again (`edits` change a book that is on the disk)")
                 + $".\n\n{string.Join("\n", blocking.Select(TextReport.Finding))}");
 
         // (A whole text over a book that is there changes what it changes of it, as edits do: a second version that added a
