@@ -17188,5 +17188,7 @@ Soro-Lab `trials/r136_20261228`（`~\.claude\history.jsonl`、Claude Code に打
 - **答えが変わる本**: 罫線か空行が行より前・間にある固定の位置の文を読む本の、行の場所（`at`・`line()`・所見・拠りどころ）。`mark at "FILE:N"` は、ファイルの N 行目の行を指す（前は CSV の N 行目: 別の行を指していたか、今は行でない行を指して SR で断られる）。
 - 直していないもの: 固定の位置の文をグリッドで単独に開いたときの行（`GridLine`・`PlaceOfGridLine` は JSON とシートだけを見る。固定の位置の文はグリッドで CSV としては開かない）。
 
-**検査**: `OneHundredThirtySixthTimeTests` に 1 件（3 行が `:3`・`:5`・`:6`、inspect の `line 6`、`mark at "stock.txt:6"` がその行、`:4` は行でない、`names` のある文は空行の後ろが `:3`）。
+**検査**: `OneHundredThirtySixthTimeTests` に 1 件（3 行が `:3`・`:5`・`:6`、inspect の `line 6`、`mark at "stock.txt:6"` がその行、`:4` は行でない、`names` のある文は空行の後ろが `:3`、拠りどころ（`evidence`）がファイルの 6 行目とその上の行を見せる）。
+
+**続けて見たもの（合っていた）**: パターンで読む文（`format`・`pattern`、`start`・`end` の区間、その中の `lines`）の行の場所。空行、行の続き（前の行に付く行）、CRLF の混ざった文で、本の場所はどれもファイルの行だった（`app.log:1`・`:3`・`:6`・`:9`・`:10`、区間 `:3`・`:9`、区間の中の行 `:4`・`:6`・`:10`）。見るファイルの「Kinds of lines」の行も同じ。検査として残した（`OneHundredThirtySixthTimeTests` の 4 件目）。
 
