@@ -322,6 +322,19 @@ public static partial class BookParser
     internal static readonly string[] CompareWords = ["except", "same", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "places", "sig", "mask", "stripes", "note", "about"];
     internal static readonly string[] PairWords = ["by", "start", "end", "run", "gap", "time", "col", "hidden col", "subset", "marked subset", "others", "marked others", "where", "sort", "top", "show", "hide", "total", "check", "warn", "mark", "mask", "stripes", "note", "about"];
 
+    // What a word that begins no line of the margin is a line of: a table, a pivot, a pair, a compare (the first word of
+    // `hidden col` and `marked subset` too). Null: of none.
+    static string? UnderWhat(string keyword)
+    {
+        bool In(string[] words) => words.Any(w => w == keyword || w.StartsWith(keyword + " ", StringComparison.Ordinal));
+        var kinds = new List<string>();
+        if (In(TableWords)) kinds.Add("a table");
+        if (In(PivotWords)) kinds.Add("a pivot");
+        if (In(PairWords)) kinds.Add("a pair");
+        if (In(CompareWords)) kinds.Add("a compare");
+        return kinds.Count == 0 ? null : kinds.Count == 1 ? kinds[0] : string.Join(", ", kinds.Take(kinds.Count - 1)) + " or " + kinds[^1];
+    }
+
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
     {
@@ -1270,7 +1283,10 @@ public static partial class BookParser
                 else if (_current is BookDecl ofBook) OfBook(ofBook, keyword, rest);
                 else if (_current is TableDecl table)
                 {
-                    _lastCol = Child(table, s, keyword, rest, indent);
+                    // (A `rows` that cannot be read is one finding, of its line: "pivot 'kinds' needs `rows`" beside it
+                    // was said of a pivot that has one. Soro-Lab r131.)
+                    try { _lastCol = Child(table, s, keyword, rest, indent); }
+                    catch (SyntaxException) when (keyword == "rows" && table.IsPivot) { table.RowsUnread = true; table.Shape.Add(s); throw; }
                     if (Shapes(keyword == "hidden" ? "col" : keyword, _lastCol)) table.Shape.Add(s);
                 }
                 else if (_current is ViewDecl view)
@@ -1872,6 +1888,15 @@ public static partial class BookParser
                 }
 
                 default:
+                    // (A line of a table, written at the margin: `subset started from all where …`, as a table made of
+                    // another is written. It was "unknown keyword", with the words of the margin; where it goes is said.
+                    // Soro-Lab r131.)
+                    if (UnderWhat(keyword) is { } under)
+                    {
+                        var of = keyword == "subset" || keyword == "marked" ? System.Text.RegularExpressions.Regex.Match(rest, @"^(?:subset\s+)?(\S+)\s+from\s+(\S+)\s+(where\b.*)$") : System.Text.RegularExpressions.Match.Empty;
+                        throw new SyntaxException($"`{keyword}` is a line of {under}, and stands under it, two spaces in, not at the left edge"
+                            + (of.Success ? $": under '{of.Groups[2].Value}',\n  {(keyword == "marked" ? "marked subset" : "subset")} {of.Groups[1].Value} {of.Groups[3].Value}" : ""));
+                    }
                     throw new SyntaxException(Closing(keyword) is { Length: > 0 } closing ? $"'{keyword}' begins no line{closing}"
                         : $"unknown keyword '{keyword}' (at the left edge: {string.Join(", ", MarginWords)})");
             }

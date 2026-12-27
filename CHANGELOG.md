@@ -23,6 +23,14 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **What a refusal says of where to go** (the 131st reading, DESIGN §11.516): a line of a table written at
+  the margin (`subset started from all where …`) was "unknown keyword"; it is told what it is a line of, and a subset
+  the line to write under its table. One of two values written `a ? b : c` is told `if(CONDITION, A, B)`, and the pivot
+  whose `rows` could not be read is no longer said to need `rows` beside it (SR225). A name that is no column and is
+  a function of a row (`all.file`, `where file = …`) is told the function and its column, `col file = file()`; the
+  book `soro_inspectFile` starts a folder with has that column in its table of all the sources, as the guide's
+  `countDistinct(all.file)`, `same file` and `by file` read it. The guide's first part of logs says that `has` finds a
+  text in any case.
 - `[books]` **Files whose headers differ are read by the names of their columns** (DESIGN §11.515): `table t from
   "exports/*.csv"` whose files do not name the same columns (a later version writes one more, another has them in
   another order) was refused (SR221). With `col NAME?` under the table for each column not all of them have, they are

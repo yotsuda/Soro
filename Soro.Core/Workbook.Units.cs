@@ -826,6 +826,13 @@ public sealed partial class Workbook
         return near.Count is 0 or > 3 ? "" : $": did you mean {string.Join(" or ", near.Select(n => $"'{n}'"))}?";
     }
 
+    /// <summary>
+    /// Said after a name a table does not have, where a function of a row is named so (`all.file`, `where file = …`):
+    /// the function, and the column of it. It was the columns there are, and the guide's own `countDistinct(all.file)`
+    /// was written of a table without the column. Soro-Lab r131.
+    /// </summary>
+    static string OfPlace(string name) => PlaceFunctions.Contains(name) ? $"; `{name}()` says it of each row: a column of it, `col {name} = {name}()` under the table" : "";
+
     /// <summary>Said after a name a table does not have: its sources that have it (with how to read it here), else the other tables that do.</summary>
     string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : MadeOf(here, name) ?? InOthers(here, name);
 

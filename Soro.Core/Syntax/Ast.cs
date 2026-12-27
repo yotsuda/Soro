@@ -429,6 +429,8 @@ public sealed class TableDecl(string name, Statement at)
     /// <summary>A `pivot`: its rows are the values of <see cref="PivotRows"/>, its columns those of <see cref="PivotCols"/>.</summary>
     public bool IsPivot { get; set; }
     public List<string> PivotRows { get; } = [];
+    /// <summary>A `rows` line is written under the pivot and could not be read: said of that line, and not again as a pivot without `rows` (SR225).</summary>
+    public bool RowsUnread { get; set; }
     /// <summary>
     /// Of `rows 日 = 時刻.date` (and `across 月 = 時刻.month`): the columns a pivot's `rows` and `across` calculate. They are columns of its source (what its rows
     /// group by is a column there, as the others are), put there when the book has been read. DESIGN.md §11.102.

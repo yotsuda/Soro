@@ -2647,7 +2647,7 @@ public sealed partial class Workbook
         var d = t.Decl;
         if (d.PivotRows.Count == 0)
         {
-            Error("SR225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.At, t.Name);
+            if (!d.RowsUnread) Error("SR225", $"pivot '{t.Name}' needs `rows`: the columns of '{source.Name}' whose values make its rows", d.At, t.Name);
             return;
         }
         if (d.PivotCols != null && d.Cell == null)

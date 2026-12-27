@@ -17002,3 +17002,23 @@ table orders from "exports/*.csv"     // v1: id,qty  v2: id,qty,discount  v3: no
 
 **同じ回に直した前からの誤り（利用者がビルドの警告 CS0472 を知らせた）**: 言語サーバーの `soro/solve`（`Server.Table.cs`）が、書くものが無いとき（`result.Text == null`）にも値の編集を返しえた。`bool now = result.Text != null; var edits = now == null ? [] : …` で、`now == null` はいつも偽（§11.509 で編集の形を変えたときの書き損じ）。`result.Text == null ? [] : …` に。使っていない `was` も消した。
 
+
+### 11.516 131 回目の試用: 行き先を言う断り 3 つ、下書きの `col file = file()`（2026-12-27）
+
+Soro-Lab `trials/r131_20261227`（`F:\tmp\Logs`、23 ファイル 36,122 行。r130 と同じ「起きたことを集める」形の 2 回目）。答えは 7 項目とも Soro を使わない数え方と合い、黙って違った答えは無い。断りは 3 回＋答えの出ない引用 2 回で、どれも返った文だけで直せている。
+
+**この回は §11.490 より前の MCP サーバーで回された**: 本が余白に `mask`・`times`・`spans` を書いていて、今の版では SR110 で断られる（`book` の下へ移すと、残りは今の版で読め、ページの check 9 つも成り立つ）。だから §11.489〜§11.515 の文法が手引きから書かれるかは、この回では見えていない。断りは今の版で 1 つずつ再現してから直した。
+
+| 起きたこと | 今の版での文 | 直し |
+|---|---|---|
+| 余白に `subset serviceStarted from all where …`（別の表から作る表の書き方で） | 「unknown keyword 'subset' (at the left edge: book, table, …)」。行き先を言わない | 表・ピボット・pair・compare の下の語を余白に書いたら、そう言う: 「`subset` is a line of a table, a pivot, a pair or a compare, and stands under it, two spaces in, not at the left edge」。`subset NAME from T where …` には書き直した行も（「under 'all',」の次の行に `  subset serviceStarted where …`）。`col`・`rows`・`sort`・`hidden col`・`marked subset` なども同じ文（`BookParser.UnderWhat`） |
+| `rows kind = nugetFeed ? "nugetFeed" : "x"`（三項演算子） | SR111「unexpected character '?'」と、**SR225「pivot 'kinds' needs `rows`」**（`rows` は書いてある） | `?` は「one of two values by a condition is if(CONDITION, A, B)」と言う（`Lexer`）。読めない `rows` の行があるピボットに SR225 は言わない（`TableDecl.RowsUnread`。読めない行は表の形 `Shape` に入れる: `rows` の無いピボットと、読めない `rows` のあるピボットを、前の版からの計算が取り違えないため） |
+| `{{ countDistinct(all.file) }}`（手引き `tasks:logs` の 2 に書いてあるとおり） | SR201「'all' has no column 'file' (columns: …)」 | (1) 列でない名前が行の場所の関数（`file`・`source`・`line`・`path` ほか `PlaceFunctions`）と同じなら「`file()` says it of each row: a column of it, `col file = file()` under the table」（`T.file`、裸の `file`、値の後ろの `.file`）。(2) **`soro_inspectFile` のフォルダの下書きの `all` に `col file = file()`**（どれかの `format` が `{file}` を名付けていれば入れない）: 手引きの `countDistinct(all.file)`・`same file`・`by file` が下書きのままで読める |
+| `has "failed to start"` が「Failed to start connection」にも当たり、check が ✗（7 件） | 黙ってはいない（check が知らせた）。`tasks:logs` に大小の話が無い（`tasks:logs2` にはある） | `tasks:logs` の条件の行に「`has` (in any case)」（この部は長さの上限 15,000 字の際で、足せるのは 6 字だった: 「(one of them)」を消して入れた） |
+
+**直さなかったもの**: (a) `level != "Info"` の SR303 は文だけで直せている（§11.489 の後は下書きの JSON の列が `: level` なら断られもしない: 下書きは今も `execution` の `level` に型を書かない。次に同じ断りが出たら下書きを見る）。(b) 問いが勧めた「In the book, as a pivot:」の名前を、本に入れずにページで引いた（SR201 が名前の一覧を言い、1 度で直った）。(c) `has any ("license", "License")` のように大小だけ違う語を並べても答えは同じなので、所見は足さない。
+
+**答えが変わる本**: 無い（断りの文と下書きだけ）。
+
+**検査**: `OneHundredThirtyFirstTimeTests` 7 件。実物（スクラッチに写した r131 の本と `F:\tmp\Logs`、`soro-dev`）で、3 つの断りの新しい文と、下書きの `col file = file()`（下書きは誤りなしで読める）を見た。
+

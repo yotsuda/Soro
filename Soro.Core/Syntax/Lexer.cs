@@ -245,6 +245,9 @@ public static partial class Lexer
             if (c == ':' && PlaceBefore(s, i) is { } place)
                 throw SyntaxException.At($"a place is written in quotes, as a text: \"{place}\" (where a row is written, as the column `at` gives it)", i, i + 1);
             // (`"(\"key\"[\s\S]*)"`: the text ended at the first `\"`, and the `\` of the second stands outside any.)
+            // (`failed ? "failed" : "other"`, as other languages choose between two: it was the character and no more.
+            // Soro-Lab r131.)
+            if (c == '?') throw SyntaxException.At("unexpected character '?': one of two values by a condition is if(CONDITION, A, B)", i, i + 1);
             throw SyntaxException.At($"unexpected character '{c}'" + (s.Contains("\\\"") ? ": " + NotBackslash : ""), i, i + 1);
         }
         tokens.Add(new Token(Tok.End, "", n, n));

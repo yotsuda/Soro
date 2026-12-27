@@ -104,7 +104,7 @@ pair episodes from connectFailed
 - A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave.
   While `count(unsorted)` is not 0, look at them: `unsorted show time, message, at`. `marked`: its rows have a ★ in the
   preview, the few a reader is to look at (all of them, `logs marked`).
-- A condition reads `has`, `has any ("a", "b")` (one of them), `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
+- A condition reads `has` (in any case), `has any ("a", "b")`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same file`: of its file. Outside them a name is
   the row's own, under a pair too: `began.message`, `recovery.time - began`; inside, `this.began.message`.
 - `after this` of a row of a pair is after it ended, `before this` before it began, `during this` from the one to the other.

@@ -901,7 +901,7 @@ public sealed partial class Workbook
                 }
                 else
                 {
-                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){InOthers(table, name)}");
+                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){OfPlace(name)}{InOthers(table, name)}");
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                     if (at == null) return WholeColumn(head, name, table, col, ctx);
@@ -1060,7 +1060,7 @@ public sealed partial class Workbook
         if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"whether a cell holds nothing is `A is empty` in Soro (A is not empty; a value in its place, A ?? 0)");
         // (The name that was meant, a letter or two from it: among the names the finding lists.)
         string meant = Meant(head, [.. ctx.Table?.Sayable.Select(c => c.Name) ?? [], .. _values.Keys, .. NamedTables]);
-        return Err("SR201", $"unknown name '{head}'{meant} ({string.Join("; ", known)}){OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
+        return Err("SR201", $"unknown name '{head}'{meant} ({string.Join("; ", known)}){(ctx.Table == null ? "" : OfPlace(head))}{OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
     }
 
     /// <summary>The word for the row that asks: `this.COLUMN`, in what an aggregate reads of the rows it goes over.</summary>
@@ -1237,7 +1237,7 @@ public sealed partial class Workbook
             var key = _keysAsked.GetOrAdd(name, static n => ExprParser.Parse(BookParser.Said(n)));
             return Eval(key.Root, new Ctx(of, row, null, key, null));
         }
-        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}'{MeantOf(of, name)} (columns: {ColumnNames(of, name)}){Elsewhere(of, name)}");
+        if (col == null) return Err("SR201", $"'{of.Name}' has no column '{name}'{MeantOf(of, name)} (columns: {ColumnNames(of, name)}){OfPlace(name)}{Elsewhere(of, name)}");
         from = new(of, row, col);
         return Read(of, row, col);
     }
