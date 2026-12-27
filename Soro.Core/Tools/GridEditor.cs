@@ -37,26 +37,12 @@ public static partial class GridEditor
 {
     // ---- a statement written over several lines ----
 
-    /// <summary>
-    /// Why a change is not made in a book: it changes a line of a statement that is written over several lines (a
-    /// bracket open at the end of its line: DESIGN.md §11.493). What makes the edits of a book makes them of one
-    /// line, the statement's whole: of such a statement an edit would write over a part and leave the rest. Null: it
-    /// may be made (a line put before the statement, and the statement taken out whole, are).
-    /// </summary>
-    public static string? OverSeveralLines(Workbook wb, string bookPath, GridChange change)
-    {
-        var several = wb.Tree.Statements.Where(s => wb.Tree.MoreLines(s) > 0).Select(s => (First: wb.LineOf(s) - 1, Last: wb.LineOf(s) - 1 + wb.Tree.MoreLines(s))).ToList();
-        if (several.Count == 0) return null;
-        bool Ours(string file) => string.Equals(Path.GetFullPath(file), Path.GetFullPath(bookPath), Workbook.PathComparison);
-        foreach (var (first, last) in several)
-        {
-            bool edited = change.Edits.Any(e => Ours(e.File) && e.Line >= first && e.Line <= last && !(e.Line == first && e.Start == 0 && e.End == 0 && e.Text.EndsWith('\n')));
-            bool cut = change.Cuts.Any(c => Ours(c.File) && c.First <= last && c.Last >= first && !(c.First <= first && c.Last >= last));
-            if (edited || cut)
-                return $"Line {first + 1} of the book is written over {last - first + 1} lines (its bracket is closed on line {last + 1}), and this would change a part of it: change it in the book itself.";
-        }
-        return null;
-    }
+    // A change of a book, made as everything here makes one: of a text in which each statement is on one line (the end
+    // of its line is the end of the statement). Of a book that writes a statement over several lines (a bracket open at
+    // the end of a line: DESIGN.md §11.493), it is made of the book with each statement on one line, and then said of
+    // the book as it is written (SeveralLines). Every change of a book's text that is made here goes through this.
+    static GridChange AsWritten(string bookPath, string bookText, Func<string, GridChange> change) =>
+        SeveralLines.Of(bookText) is { } several ? several.Back(bookPath, change(several.Text)) : change(bookText);
 
     // ---- the clipboard ----
 
@@ -307,7 +293,10 @@ public static partial class GridEditor
     /// that row's line of the book (<paramref name="bookPath"/>, <paramref name="bookText"/>). What is typed is written as
     /// it is typed, as the grid of the file writes it (DESIGN.md §11.62): what the column cannot read, the book says.
     /// </summary>
-    public static GridChange Set(Workbook wb, string bookPath, string bookText, TableData t, int row, string columnName, string value)
+    public static GridChange Set(Workbook wb, string bookPath, string bookText, TableData t, int row, string columnName, string value) =>
+        AsWritten(bookPath, bookText, text => SetIn(wb, bookPath, text, t, row, columnName, value));
+
+    static GridChange SetIn(Workbook wb, string bookPath, string bookText, TableData t, int row, string columnName, string value)
     {
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Change the table it is made from ('{t.Source?.Name}').");
         if (t.Find(columnName) is not { } column || row < 0 || row > t.RowCount) return GridChange.Refuse("The cell is not in the table any more.");
@@ -390,7 +379,10 @@ public static partial class GridEditor
     /// of the data, written into the first line of the table's CSV file (for a table written in the book: a `col`
     /// line). `NAME = FORMULA`: a calculated column, a `col` line of the book.
     /// </summary>
-    public static GridChange AddColumn(Workbook wb, string bookPath, string bookText, TableData t, string typed)
+    public static GridChange AddColumn(Workbook wb, string bookPath, string bookText, TableData t, string typed) =>
+        AsWritten(bookPath, bookText, text => AddColumnIn(wb, bookPath, text, t, typed));
+
+    static GridChange AddColumnIn(Workbook wb, string bookPath, string bookText, TableData t, string typed)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
@@ -452,7 +444,10 @@ public static partial class GridEditor
     /// The type of a column of the data, said from the preview: the column's `col` line is written anew (`col 単価 : 円`),
     /// or one is added. An empty type takes the type away. What the type is, the book says when it reads the line.
     /// </summary>
-    public static GridChange SetType(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string type)
+    public static GridChange SetType(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string type) =>
+        AsWritten(bookPath, bookText, text => SetTypeIn(wb, bookPath, text, t, columnName, type));
+
+    static GridChange SetTypeIn(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string type)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
@@ -486,7 +481,10 @@ public static partial class GridEditor
     }
 
     /// <summary>A column not shown any more, from the preview: named in the table's `hide` line (taken out of its `show` line, when it has one).</summary>
-    public static GridChange Hide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
+    public static GridChange Hide(Workbook wb, string bookPath, string bookText, TableData t, string columnName) =>
+        AsWritten(bookPath, bookText, text => HideIn(wb, bookPath, text, t, columnName));
+
+    static GridChange HideIn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Find(columnName) is not { } column) return GridChange.Refuse("The column is not in the table any more.");
@@ -520,7 +518,10 @@ public static partial class GridEditor
     /// Rows of a table deleted from the preview (as the reader looks at it: filtered or sorted too): their lines are
     /// taken out of the CSV file, or out of the book for rows written there.
     /// </summary>
-    public static GridChange DeleteRows(Workbook wb, string bookPath, string bookText, TableData t, int firstRow, int lastRow)
+    public static GridChange DeleteRows(Workbook wb, string bookPath, string bookText, TableData t, int firstRow, int lastRow) =>
+        AsWritten(bookPath, bookText, text => DeleteRowsIn(wb, bookPath, text, t, firstRow, lastRow));
+
+    static GridChange DeleteRowsIn(Workbook wb, string bookPath, string bookText, TableData t, int firstRow, int lastRow)
     {
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: it is calculated. Delete rows of the table it is made from ('{t.Source?.Name}').");
         firstRow = Math.Max(firstRow, 0);
@@ -609,7 +610,10 @@ public static partial class GridEditor
     /// wherever the book names it (<see cref="Mentions"/>), what its texts quote too (`{{ sum(明細.金額) }}`). The words of a
     /// text, notes and what stands in quotes are left.
     /// </summary>
-    public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
+    public static GridChange Rename(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name) =>
+        AsWritten(bookPath, bookText, text => RenameIn(wb, bookPath, text, t, columnName, name));
+
+    static GridChange RenameIn(Workbook wb, string bookPath, string bookText, TableData t, string columnName, string name)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
@@ -695,7 +699,10 @@ public static partial class GridEditor
     /// (for a table written in the book: out of every row's line), with its `col` line. A calculated column: its `col`
     /// line. Refused while the book still names the column somewhere: deleting it would leave those lines wrong.
     /// </summary>
-    public static GridChange DeleteColumn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
+    public static GridChange DeleteColumn(Workbook wb, string bookPath, string bookText, TableData t, string columnName) =>
+        AsWritten(bookPath, bookText, text => DeleteColumnIn(wb, bookPath, text, t, columnName));
+
+    static GridChange DeleteColumnIn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         t = t.Own;      // (of a table that chooses some rows of its file: the table that reads it, §11.47)
@@ -768,7 +775,10 @@ public static partial class GridEditor
     /// A column moved one place to the left or the right among those the table shows, from the preview: the table's
     /// `show` line says the columns in their new order (the file is as it was: the order is the book's).
     /// </summary>
-    public static GridChange Move(Workbook wb, string bookPath, string bookText, TableData t, string columnName, int by)
+    public static GridChange Move(Workbook wb, string bookPath, string bookText, TableData t, string columnName, int by) =>
+        AsWritten(bookPath, bookText, text => MoveIn(wb, bookPath, text, t, columnName, by));
+
+    static GridChange MoveIn(Workbook wb, string bookPath, string bookText, TableData t, string columnName, int by)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Decl.IsPivot) return GridChange.Refuse($"'{t.Name}' is a pivot: its columns are in the order of what it is made of.");
@@ -811,7 +821,10 @@ public static partial class GridEditor
             ? wb.LineOf(decl.At) - 1 : null;
 
     /// <summary>A hidden column shown again, from the preview: taken out of the table's `hide` line (added to its `show` line, when it has one).</summary>
-    public static GridChange Unhide(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
+    public static GridChange Unhide(Workbook wb, string bookPath, string bookText, TableData t, string columnName) =>
+        AsWritten(bookPath, bookText, text => UnhideIn(wb, bookPath, text, t, columnName));
+
+    static GridChange UnhideIn(Workbook wb, string bookPath, string bookText, TableData t, string columnName)
     {
         if (Elsewhere(wb, t) is { } elsewhere) return GridChange.Refuse(elsewhere);
         if (t.Find(columnName) is not { } column || t.Shown.Contains(column)) return GridChange.Refuse("");
@@ -877,7 +890,10 @@ public static partial class GridEditor
     /// its key, under its table. A row that a condition marks is named too, apart from it (DESIGN.md §11.71): taken away,
     /// the name goes, and the condition still marks it.
     /// </summary>
-    public static GridChange Mark(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row)
+    public static GridChange Mark(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row) =>
+        AsWritten(bookPath, bookText, text => MarkIn(wb, bookPath, text, named, looked, row));
+
+    static GridChange MarkIn(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row)
     {
         if (named.Decl.IsPivot) return GridChange.Refuse($"'{named.Name}' is a pivot: its rows stand for many. Mark rows of the table it is made from.");
         if (row < 0 || row >= looked.RowCount || wb.MarkName(looked, row) is not { } name)
@@ -921,7 +937,10 @@ public static partial class GridEditor
     /// margin of the book, a value that a text quotes (`{{ NAME.COLUMN }}`) and a ★ on the row. The row is named by its
     /// file and line, as `at` names it; one a `mark at` names already is taken out of that line (one mark, with its name).
     /// </summary>
-    public static GridChange MarkNamed(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row, string name)
+    public static GridChange MarkNamed(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row, string name) =>
+        AsWritten(bookPath, bookText, text => MarkNamedIn(wb, bookPath, text, named, looked, row, name));
+
+    static GridChange MarkNamedIn(Workbook wb, string bookPath, string bookText, TableData named, TableData looked, int row, string name)
     {
         name = name.Trim();
         if (name.Length == 0) return GridChange.Refuse("");
@@ -982,7 +1001,10 @@ public static partial class GridEditor
     /// in quotes. And where the new name is not free. (Renaming by copying `old` with `all` changed `窓` in `復帰の窓`
     /// as well, or had to be checked by hand for it. Soro-Lab r69, r70, DESIGN.md §11.314.)
     /// </summary>
-    public static GridChange RenameName(Workbook wb, string bookPath, string bookText, string old, string name)
+    public static GridChange RenameName(Workbook wb, string bookPath, string bookText, string old, string name) =>
+        AsWritten(bookPath, bookText, text => RenameNameIn(wb, bookPath, text, old, name));
+
+    static GridChange RenameNameIn(Workbook wb, string bookPath, string bookText, string old, string name)
     {
         old = old.Trim(); name = name.Trim();
         if (old == name) return GridChange.Refuse($"'{old}' is the name already.");
@@ -1081,7 +1103,10 @@ public static partial class GridEditor
     /// A row of a CSV file bookmarked from the file's own grid, or its bookmark taken away: by the file and the line
     /// (from 1), at the margin of a book that reads the file.
     /// </summary>
-    public static GridChange MarkFile(Workbook wb, string bookPath, string bookText, string file, int line)
+    public static GridChange MarkFile(Workbook wb, string bookPath, string bookText, string file, int line) =>
+        AsWritten(bookPath, bookText, text => MarkFileIn(wb, bookPath, text, file, line));
+
+    static GridChange MarkFileIn(Workbook wb, string bookPath, string bookText, string file, int line)
     {
         if (!wb.DataFiles.Contains(file, Workbook.PathComparer)) return GridChange.Refuse($"The book does not read {Path.GetFileName(file)}.");
         // (A name under a table is taken out too: every table's lines are looked through.)
@@ -1170,7 +1195,12 @@ public static partial class GridEditor
         int last = lines.Length - 1;
         while (last > 0 && lines[last].Trim().Length == 0) last--;
         string says = (lines[last].Trim().Length == 0 ? "" : "\n\n") + $"table {name} from \"{name}.csv\"";
-        return (new GridChange(true, "", [new LineEdit(bookPath, last, lines[last].Length, lines[last].Length, says)]), File.Exists(file) ? null : file);
+        // (After the last line of the book as it is written: of a statement over several lines, its last.)
+        return (AsWritten(bookPath, bookText, text =>
+        {
+            int end = text.Replace("\r\n", "\n").Split('\n')[last].Length;
+            return new GridChange(true, "", [new LineEdit(bookPath, last, end, end, says)]);
+        }), File.Exists(file) ? null : file);
     }
 
     // ---- from cells to edits ----

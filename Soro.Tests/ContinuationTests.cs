@@ -106,22 +106,167 @@ public class ContinuationTests
         Assert.Equal(5, inScenario.LineOf(inScenario.Decl.Values.Single(v => v.Name == "total").At));
     }
 
-    [Fact]
-    public void An_edit_of_a_part_of_a_statement_over_lines_is_refused_and_one_beside_it_is_made()
+    // A book whose statements stand over several lines, with comments among them: the last `col` of its table, and the
+    // last line of the book.
+    const string Over = """
+        table scores
+          key who
+          col pts : int
+          col twice = pts * 2
+          col grade = if(       // how good
+              pts >= 80, "A",   // the highest
+              pts >= 60, "B",
+              "C")
+          - a, 85
+          - b, 65
+          - c, 40
+
+        value best = max(
+          scores.pts)   // of all
+        """;
+
+    // A change made in a book's text: its edits, then the lines it takes out.
+    static string Made(string text, string path, GridChange change)
+    {
+        Assert.True(change.Ok, change.Message);
+        var lines = text.Replace("\r\n", "\n").Split('\n').ToList();
+        foreach (var e in change.Edits.Where(e => e.File == path).OrderByDescending(e => e.Line).ThenByDescending(e => e.Start))
+            lines[e.Line] = lines[e.Line][..e.Start] + e.Text + lines[e.Line][e.End..];
+        foreach (var c in change.Cuts.Where(c => c.File == path).OrderByDescending(c => c.First)) lines.RemoveRange(c.First, c.Last - c.First + 1);
+        return string.Join("\n", lines);
+    }
+
+    static (Workbook Book, string Text, string Path, TableData Scores) OpenOver(string? text = null)
     {
         var dir = TestDirs.New();
-        string path = Path.Combine(dir, "book.soro");
-        var wb = new Workbook(Table + "  col grade = if(\n      score >= 80, \"A\",\n      \"B\")\n  col twice = score * 2\n", dir);
-        GridChange Edit(int line, int start, int end, string text) => new(true, "", [new LineEdit(path, line, start, end, text)]);
-        // (Lines from 0: the statement is lines 6 to 8.)
-        Assert.Contains("Line 7 of the book is written over 3 lines (its bracket is closed on line 9)", GridEditor.OverSeveralLines(wb, path, Edit(6, 18, 18, " : text")));
-        Assert.NotNull(GridEditor.OverSeveralLines(wb, path, Edit(7, 0, 0, "  places twice 2\n")));
-        Assert.NotNull(GridEditor.OverSeveralLines(wb, path, new GridChange(true, "", []) { Cuts = [new LineCut(path, 6, 6)] }));
-        // (A line put before it, a line after its last, the statement taken out whole, a line of another file: made.)
-        Assert.Null(GridEditor.OverSeveralLines(wb, path, Edit(6, 0, 0, "  col before = 1\n")));
-        Assert.Null(GridEditor.OverSeveralLines(wb, path, Edit(9, 0, 0, "  col after = 1\n")));
-        Assert.Null(GridEditor.OverSeveralLines(wb, path, new GridChange(true, "", []) { Cuts = [new LineCut(path, 6, 8)] }));
-        Assert.Null(GridEditor.OverSeveralLines(wb, path, new GridChange(true, "", [new LineEdit(Path.Combine(dir, "scores.csv"), 7, 0, 1, "x")])));
+        text = (text ?? Over).Replace("\r\n", "\n");
+        var wb = new Workbook(text, dir);
+        return (wb, text, Path.Combine(dir, "book.soro"), wb.FindTable("scores")!);
+    }
+
+    [Fact]
+    public void A_book_with_each_statement_on_one_line_is_the_same_book_line_by_line()
+    {
+        var (wb, text, _, _) = OpenOver();
+        var flat = SeveralLines.Of(text)!;
+        var lines = flat.Text.Split('\n');
+        Assert.Equal(text.Split('\n').Length, lines.Length);
+        Assert.Equal("  col grade = if(pts >= 80, \"A\", pts >= 60, \"B\", \"C\")", lines[4]);
+        Assert.Equal(["      //", "      //", "      //"], lines[5..8]);
+        Assert.Equal("value best = max(scores.pts)", lines[12]);
+        var one = new Workbook(flat.Text, TestDirs.New());
+        Assert.Equal("", Errors(one));
+        Assert.Equal(TextReport.Render(wb, 5), TextReport.Render(one, 5));
+        Assert.Equal(wb.Tree.Statements.Select(wb.LineOf), one.Tree.Statements.Select(one.LineOf));
+        // (Nothing over several lines: no other text.)
+        Assert.Null(SeveralLines.Of(flat.Text));
+        Assert.Null(SeveralLines.Of(Table));
+    }
+
+    [Fact]
+    public void A_change_of_a_statement_over_lines_is_made_where_its_letters_stand()
+    {
+        var (wb, text, path, scores) = OpenOver();
+        // A column renamed: each name where it stands, on whichever line of the statement; the lines and their comments stay.
+        string renamed = Made(text, path, GridEditor.Rename(wb, path, text, scores, "pts", "points"));
+        Assert.Equal(text.Replace("pts", "points"), renamed);
+        Assert.Equal("", Errors(new Workbook(renamed, TestDirs.New())));
+        // A name of the book renamed, on the first line of its statement.
+        Assert.Equal(text.Replace("best", "top"), Made(text, path, GridEditor.RenameName(wb, path, text, "best", "top")));
+        // A column hidden: the word before its `col`.
+        Assert.Equal(text.Replace("  col grade", "  hidden col grade"), Made(text, path, GridEditor.Hide(wb, path, text, scores, "grade")));
+    }
+
+    [Fact]
+    public void A_line_put_after_a_statement_over_lines_is_put_after_its_last_and_one_taken_out_goes_whole()
+    {
+        var (wb, text, path, scores) = OpenOver();
+        // A column added: under the table's last `col`, which ends three lines further down, behind nothing of it.
+        string added = Made(text, path, GridEditor.AddColumn(wb, path, text, scores, "more = pts + 1"));
+        Assert.Equal(text.Replace("      \"C\")\n", "      \"C\")\n  col more = pts + 1\n"), added);
+        Assert.Equal("", Errors(new Workbook(added, TestDirs.New())));
+        // A table added: after the last line of the book, behind the comment there.
+        string table = Made(text, path, GridEditor.NewTable(wb, path, text, "others").Change);
+        Assert.Equal(text + "\n\ntable others from \"others.csv\"", table);
+        // A column deleted: its statement with all its lines.
+        string deleted = Made(text, path, GridEditor.DeleteColumn(wb, path, text, scores, "grade"));
+        Assert.Equal(text.Replace("  col grade = if(       // how good\n      pts >= 80, \"A\",   // the highest\n      pts >= 60, \"B\",\n      \"C\")\n", ""), deleted);
+    }
+
+    [Fact]
+    public void An_edit_over_more_than_one_line_of_a_statement_writes_those_lines_anew()
+    {
+        var (_, text, path, _) = OpenOver();
+        var flat = SeveralLines.Of(text)!;
+        string line = flat.Text.Split('\n')[4];
+        GridChange Edit(int start, int end, string with) => flat.Back(path, new GridChange(true, "", [new LineEdit(path, 4, start, end, with)]));
+        // From a letter of its second line to one of its third: what is before on the one and after on the other stays,
+        // the first line with its comment too; the comment between them goes with what is written over.
+        var over = Edit(line.IndexOf("pts >= 80", StringComparison.Ordinal), line.IndexOf(", \"B\"", StringComparison.Ordinal), "x");
+        Assert.Equal(text.Replace("      pts >= 80, \"A\",   // the highest\n      pts >= 60, \"B\",\n", "      x, \"B\",\n"), Made(text, path, over));
+        // The whole of it: one line, and the comment of its last line after it.
+        var whole = flat.Back(path, new GridChange(true, "", [new LineEdit(path, 12, 0, "value best = max(scores.pts)".Length, "value best = 1"), new LineEdit(path, 12, 0, 0, "unit 点\n")]));
+        Assert.EndsWith("\nunit 点\nvalue best = 1   // of all", Made(text, path, whole));
+        // A line of another file, and a line of no statement over several, are as they were.
+        var beside = new GridChange(true, "", [new LineEdit(path, 1, 6, 9, "name"), new LineEdit(path + ".csv", 5, 0, 1, "x")]);
+        Assert.Equal(beside.Edits, flat.Back(path, beside).Edits);
+    }
+
+    [Fact]
+    public void Each_change_of_the_preview_is_the_change_of_the_book_with_each_statement_on_one_line()
+    {
+        var (wb, text, path, scores) = OpenOver();
+        string one = SeveralLines.Of(text)!.Text;
+        var plain = new Workbook(one, Path.GetDirectoryName(path)!);
+        var changes = new (string What, Func<Workbook, string, TableData, GridChange> Of)[]
+        {
+            ("type", (b, t, s) => GridEditor.SetType(b, path, t, s, "pts", "number")),
+            ("unit", (b, t, s) => GridEditor.SetType(b, path, t, s, "pts", "点")),
+            ("move", (b, t, s) => GridEditor.Move(b, path, t, s, "grade", -1)),
+            ("hide", (b, t, s) => GridEditor.Hide(b, path, t, s, "twice")),
+            ("hide the last", (b, t, s) => GridEditor.Hide(b, path, t, s, "grade")),
+            ("cell", (b, t, s) => GridEditor.Set(b, path, t, s, 0, "pts", "90")),
+            ("row", (b, t, s) => GridEditor.Set(b, path, t, s, 3, "who", "d")),
+            ("rows", (b, t, s) => GridEditor.DeleteRows(b, path, t, s, 1, 1)),
+            ("rename", (b, t, s) => GridEditor.Rename(b, path, t, s, "twice", "double")),
+            ("rename over lines", (b, t, s) => GridEditor.Rename(b, path, t, s, "pts", "points")),
+            ("name", (b, t, s) => GridEditor.RenameName(b, path, t, "scores", "results")),
+            ("column", (b, t, s) => GridEditor.AddColumn(b, path, t, s, "note")),
+            ("formula", (b, t, s) => GridEditor.AddColumn(b, path, t, s, "more = pts + 1")),
+            ("delete", (b, t, s) => GridEditor.DeleteColumn(b, path, t, s, "grade")),
+            ("mark", (b, t, s) => GridEditor.Mark(b, path, t, s, s, 0)),
+            ("table", (b, t, s) => GridEditor.NewTable(b, path, t, "others").Change),
+        };
+        foreach (var (what, of) in changes)
+        {
+            string made = Made(text, path, of(wb, text, scores));
+            string onOne = Made(one, path, of(plain, one, plain.FindTable("scores")!));
+            // (But for the lines that hold a comment alone, where the lines of a statement were: a line put after the
+            // statement is under them in the one, under the statement's line in the other.)
+            static string Read(string book) => string.Join("\n", book.Split('\n').Where(l => l.Trim() != "//"));
+            Assert.True(Read(SeveralLines.Of(made)?.Text ?? made) == Read(onOne), $"{what}:\n{made}\n-- on one line:\n{onOne}");
+            // (And read as that one is: what it finds wrong, a new row without its `pts`, on the same lines.)
+            string dir = TestDirs.New();
+            Assert.Equal(Errors(new Workbook(onOne, dir)), Errors(new Workbook(made, dir)));
+            // (And what is not changed is as it is written: over its lines, with its comments.)
+            if (what != "delete") Assert.Contains("(       // how", made);
+        }
+    }
+
+    [Fact]
+    public void A_part_of_a_statement_whose_bracket_is_not_closed_is_not_changed()
+    {
+        var (wb, text, path, scores) = OpenOver(Table + "  col grade = if(\n      score >= 80, \"A\",\n      \"B\"\n  col twice = score * 2\n");
+        // (Left as it is written in the text that is changed; an edit of a line of it is refused.)
+        var flat = SeveralLines.Of(text)!;
+        Assert.Equal(text, flat.Text);
+        var hidden = flat.Back(path, new GridChange(true, "", [new LineEdit(path, 6, 2, 2, "hidden ")]));
+        Assert.False(hidden.Ok);
+        Assert.False(flat.Back(path, new GridChange(true, "", []) { Cuts = [new LineCut(path, 6, 6)] }).Ok);
+        Assert.True(flat.Back(path, new GridChange(true, "", []) { Cuts = [new LineCut(path, 6, 8)] }).Ok);
+        Assert.Contains("Line 7 of the book is written over 3 lines (its bracket is not closed)", hidden.Message);
+        // (What is beside it is changed as ever.)
+        Assert.Contains("  hidden col twice = score * 2", Made(text, path, GridEditor.Hide(wb, path, text, scores, "twice")));
     }
 
     [Fact]

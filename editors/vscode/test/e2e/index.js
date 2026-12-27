@@ -1706,6 +1706,16 @@ async function run(clipboardWorks) {
         assert.deepStrictEqual(places.map(p => [p.range.start.line, p.range.start.character]).sort((a, b) => a[0] - b[0]), [[0, 6], [1, 14], [4, 18]]);
         const marked = await vscode.commands.executeCommand('vscode.executeDocumentHighlights', valuesDoc.uri, onValue);
         assert.strictEqual(marked.length, 3);
+        // A statement written over several lines (a bracket open at the end of a line): the name is renamed where it
+        // stands, on the lines the statement goes on over too, and the lines and their comments stay (DESIGN.md §11.503).
+        fs.writeFileSync(path.join(place, 'over.soro'), 'value total = 3\nvalue twice = max(   // the larger\n    total * 2,\n    total + 1)\n');
+        const overDoc = await vscode.workspace.openTextDocument(path.join(place, 'over.soro'));
+        await vscode.window.showTextDocument(overDoc, vscode.ViewColumn.One);
+        await until('the value of the book over lines can be renamed', async () => { try { return await vscode.commands.executeCommand('vscode.prepareRename', overDoc.uri, onValue); } catch { return null; } });
+        const overEdit = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', overDoc.uri, onValue, 'howMany');
+        assert.ok(overEdit && await vscode.workspace.applyEdit(overEdit), 'the value was not renamed in the statement over lines');
+        assert.strictEqual(overDoc.getText(), 'value howMany = 3\nvalue twice = max(   // the larger\n    howMany * 2,\n    howMany + 1)\n');
+        await vscode.commands.executeCommand('workbench.action.files.revert');
         // The light bulb on the condition of an aggregate: made a subset of its table, and said by its name wherever
         // the book writes the same condition (DESIGN.md §11.484).
         fs.writeFileSync(path.join(place, 'r.csv'), 'id,kind\n1,a\n2,b\n3,a\n');

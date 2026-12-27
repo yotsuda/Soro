@@ -145,16 +145,8 @@ public static partial class BookParser
                 int open = Open(written, 0);
                 if (open > 0)
                 {
-                    int indent = IndentOf(lines[i]);
                     var whole = new System.Text.StringBuilder(written);
-                    while (open > 0 && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0 && IndentOf(lines[i + 1]) > indent)
-                    {
-                        i++;
-                        var next = StripComment(lines[i]).Trim();
-                        if (next.Length == 0) continue;
-                        Join(whole, next);
-                        open = Open(next, open);
-                    }
+                    i = GoOn(lines, i, open, whole, null);
                     written = whole.ToString();
                 }
             }
@@ -167,6 +159,53 @@ public static partial class BookParser
         foreach (var left in kept.Values)
             foreach (var s in left) letGo.Add(s);
         return (statements, at, more);
+    }
+
+    // The lines a statement goes on over, from the line it begins on (`open` brackets open at its end): each put after
+    // `whole`, what is read of it so far. The last of its lines. (`parts`: where each stands, see Several.)
+    static int GoOn(string[] lines, int i, int open, System.Text.StringBuilder whole, List<Part>? parts)
+    {
+        int indent = IndentOf(lines[i]);
+        while (open > 0 && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0 && IndentOf(lines[i + 1]) > indent)
+        {
+            i++;
+            var read = StripComment(lines[i]);
+            var next = read.Trim();
+            if (next.Length == 0) continue;
+            Join(whole, next);
+            parts?.Add(new Part(i, read.Length - read.TrimStart().Length, whole.Length - next.Length, next.Length));
+            open = Open(next, open);
+        }
+        return i;
+    }
+
+    /// <summary>
+    /// What a line of a book gives to a statement written over several: the letters from <c>Start</c> of line <c>Line</c>
+    /// (from 0), <c>Length</c> of them, which stand from <c>At</c> in the statement as it is read, on one line.
+    /// </summary>
+    public sealed record Part(int Line, int Start, int At, int Length);
+
+    /// <summary>
+    /// The statements of a book that are written over several lines (a bracket open at the end of a line: see Cut), each
+    /// with its first and its last line (from 0), what it is read as, on one line, and where each letter of that stands
+    /// in the book (<see cref="Part"/>); <c>Closed</c>: its brackets are closed where it ends (not: the indent ended first).
+    /// What changes a book's text by its lines finds its way by these (SeveralLines).
+    /// </summary>
+    public static List<(int First, int Last, string Whole, List<Part> Parts, bool Closed)> Several(string[] lines)
+    {
+        var found = new List<(int, int, string, List<Part>, bool)>();
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (IsText(lines[i])) { i = TextEnd(lines, i); continue; }
+            string written = StripComment(lines[i]).TrimEnd();
+            if (written.Trim().Length == 0 || Open(written, 0) is not (> 0 and var open)) continue;
+            int first = i;
+            var whole = new System.Text.StringBuilder(written);
+            var parts = new List<Part> { new(i, 0, 0, written.Length) };
+            i = GoOn(lines, i, open, whole, parts);
+            if (i > first) found.Add((first, i, whole.ToString(), parts, Open(whole.ToString(), 0) == 0));
+        }
+        return found;
     }
 
     /// <summary>

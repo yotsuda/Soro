@@ -99,8 +99,9 @@ says its kind and its columns. Some answers change without a word: see
 - `[books]` **A line that ends with a bracket open goes on over the lines under it** (DESIGN §11.493): those indented
   further, to the one that closes the bracket, a comment on each if it has one. A long `if(…)`, or the list after
   `in (`, stood on one line of hundreds of letters. Nothing else goes on to the next line: an operator at the end
-  of a line does not. A scenario and a test give such a value another number as any; a change from the preview
-  that would write over a part of such a statement is refused, with the line to change in the book.
+  of a line does not. A scenario and a test give such a value another number as any. A change from the preview
+  (a column renamed, hidden, given a type, deleted; a line added under it) is made of such a statement where its
+  letters stand, and the statement stays on its lines with their comments (DESIGN §11.503).
 - `[books]` **Three things a book edited took wrongly from itself as it was before** (DESIGN §11.494): open in an
   editor, or kept by the MCP server, a book showed what the same book opened anew does not. A pair whose `run` or
   `gap` line was taken away and put back had no rows. A table sorted or filtered by a column it calculates itself
