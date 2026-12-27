@@ -198,6 +198,8 @@ public class DatabasesTests
         var one = Inspector.Describe(Path.Combine(dir, "History", "urls"));
         Assert.Contains("table <name> from \"History/urls\"", one);
         Assert.DoesNotContain("3 tables", one);
+        // (A cell is said by its row's place, its rowid, as a book names it: urls:9. DESIGN.md §11.521.)
+        Assert.True(one.Contains("1 empty (row 9)"), one);
         // A folder: the database as a folder of its own, not "not read".
         File.WriteAllText(Path.Combine(dir, "app.log"), "2026-12-01 10:00:00 [Info] one\n2026-12-01 11:00:00 [Info] two\n");
         var folder = Inspector.Describe(dir);

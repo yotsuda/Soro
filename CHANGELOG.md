@@ -23,6 +23,12 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A row of a text of columns at fixed places is named by its line of the file** (DESIGN §11.522). A table
+  with `widths` named its rows by the lines of the rows it kept: under a line that rules the names off (`------  ----`)
+  and after an empty line, the row on line 3 was `stock.txt:2`, and `at`, `line()`, a finding's place, the lines an
+  export gives as evidence and where a click goes were that many lines above. The line each row was read from is kept
+  beside the rows, as of rows of JSON. **Answers that change, where nothing was said**: the places of the rows of such
+  a file, and the row `mark at "FILE:N"` names (line N of the file).
 - `[tools]` **A file looked at says a cell by the line the book names its row by** (the 136th reading, DESIGN
   §11.521). `soro_inspectFile` and `soro inspect` counted every row as of a CSV file, whose line of names is 1: of
   rows of JSON, which have none, each cell was said one line below itself ("seem to hold a JWT (the first: line 1523)"

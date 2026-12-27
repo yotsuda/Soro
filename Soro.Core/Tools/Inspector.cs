@@ -1551,9 +1551,9 @@ public static partial class Inspector
         // JSON, the line of the file the row was read from (no line of names stands over them: a row was said one line
         // below itself); of a sheet of Excel, its row of the sheet; of the others, the line it starts on, the line of names 1.
         bool headless = JsonRows.Is(path) && asRows != path && widths == null;
-        var laid = headless ? JsonRows.Laid(asRows) : null;
+        var laid = asRows != path ? JsonRows.Laid(asRows) : null;
         var sheetLaid = Sheets.Laid(path);
-        int[] lineOf = [.. starts.Skip(1).Select(s => sheetLaid != null ? sheetLaid.Row(s) : !headless ? s + 1 : laid == null ? s : laid.Place(s))];
+        int[] lineOf = [.. starts.Skip(1).Select(s => sheetLaid != null ? sheetLaid.Row(s) : laid != null ? laid.Place(s) : headless ? s : s + 1)];
         // (Many columns are said in short past the first ones: the answer is read whole by whoever asked.)
         const int MostColumns = 60;
         var sb = new StringBuilder();

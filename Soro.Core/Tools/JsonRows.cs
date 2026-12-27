@@ -262,7 +262,8 @@ public static class JsonRows
 
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime Written, Layout? Layout)> Layouts = new(Workbook.PathComparer);
 
-    /// <summary>How the CSV made of a file of JSON was set out; null: it is none, or its lines are the file's.</summary>
+    /// <summary>How the CSV made of a file of JSON was set out; null: it is none, or its lines are the file's. (Of a text
+    /// of columns at fixed places too, whose empty lines and lines that rule it off are no rows: <see cref="FixedRows"/>.)</summary>
     public static Layout? Laid(string csv)
     {
         if (!csv.StartsWith(MadeFiles.Root, Workbook.PathComparison)) return null;
@@ -272,7 +273,7 @@ public static class JsonRows
         Layout? layout = null;
         try
         {
-            if (File.Exists(csv + MadeFiles.Beside) && File.ReadAllLines(csv + MadeFiles.Beside) is ["json", var sources, var starts, ..])
+            if (File.Exists(csv + MadeFiles.Beside) && File.ReadAllLines(csv + MadeFiles.Beside) is ["json" or "fixed", var sources, var starts, ..])
                 layout = new Layout(Numbers(sources), Numbers(starts));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException) { }

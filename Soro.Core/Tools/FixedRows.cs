@@ -48,8 +48,27 @@ public static class FixedRows
                 writer.Write('\n');
             }
             if (names != null) Line(names);
-            foreach (var line in Lines(path))
-                if (!IsRule(line)) Line(Cut(line, widths));
+            // The line of the file each row was read from, and the line of the CSV it stands on: an empty line and one
+            // that rules the table off are no lines of the CSV, and a row after one was named by a line above its own
+            // (stock.txt:2 of the row on line 3; DESIGN.md §11.522). Written beside the CSV as of rows of JSON, where they differ.
+            var sources = new List<int>();
+            var starts = new List<int>();
+            int csvLine = names != null ? 1 : 0;
+            bool same = true;
+            foreach (var (line, at) in LinesAt(path))
+            {
+                if (IsRule(line)) continue;
+                if (csvLine > 0)
+                {
+                    sources.Add(at);
+                    starts.Add(csvLine);
+                    same &= at == (names != null ? csvLine : csvLine + 1);
+                }
+                Line(Cut(line, widths));
+                csvLine++;
+            }
+            writer.Flush();
+            if (!same) File.WriteAllText(csv + MadeFiles.Beside, $"fixed\n{string.Join(',', sources)}\n{string.Join(',', starts)}\n");
         });
     }
 
@@ -86,8 +105,12 @@ public static class FixedRows
     }
 
     // The lines of the file that hold something, in its own encoding (found as a CSV file's is).
-    static IEnumerable<string> Lines(string path, int most = int.MaxValue)
+    static IEnumerable<string> Lines(string path, int most = int.MaxValue) => LinesAt(path, most).Select(l => l.Text);
+
+    // The same, each with its line of the file (from 1).
+    static IEnumerable<(string Text, int At)> LinesAt(string path, int most = int.MaxValue)
     {
+        int at = 0;
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20, FileOptions.SequentialScan);
         var head = new byte[(int)Math.Min(stream.Length, 1 << 20)];
         int read = stream.ReadAtLeast(head, head.Length, throwOnEndOfStream: false);
@@ -96,10 +119,11 @@ public static class FixedRows
         using var reader = new StreamReader(stream, encoding, detectEncodingFromByteOrderMarks: true, 1 << 16);
         while (most > 0 && reader.ReadLine() is { } line)
         {
+            at++;
             if (string.IsNullOrWhiteSpace(line)) continue;
             most--;
             // (A tab is one place here: a file of columns at fixed places is written with blanks.)
-            yield return line.TrimEnd();
+            yield return (line.TrimEnd(), at);
         }
     }
 

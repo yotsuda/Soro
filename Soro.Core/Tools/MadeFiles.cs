@@ -21,7 +21,7 @@ public static class MadeFiles
     /// What is made, as it is written. Made of the same file, another version of a maker must not be read as this one:
     /// one more, whenever what a maker writes changes.
     /// </summary>
-    const int Version = 9;      // (9: the mark of a cell that was cut tells what it leaves out, `, rest 3fa9c21b77e0`, §11.466. 8: a blank and `Z:` after a time is no zone, §11.365. 7: a level of a format takes a `:` or `!` after it, §11.318. 6: a time takes the zone written a blank after it, §11.258. 5: a space of a pattern finds any kind of space, §11.166. 4: which files are read as UTF-8, and times written their own way: DESIGN.md §11.148, §11.151)
+    const int Version = 10;     // (10: the lines of a text of columns at fixed places are written beside the CSV made of it, §11.522. 9: the mark of a cell that was cut tells what it leaves out, `, rest 3fa9c21b77e0`, §11.466. 8: a blank and `Z:` after a time is no zone, §11.365. 7: a level of a format takes a `:` or `!` after it, §11.318. 6: a time takes the zone written a blank after it, §11.258. 5: a space of a pattern finds any kind of space, §11.166. 4: which files are read as UTF-8, and times written their own way: DESIGN.md §11.148, §11.151)
 
     /// <summary>
     /// The ending of a file a maker may write beside the one it makes, at the path it is given with this after it: what
