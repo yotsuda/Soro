@@ -1181,7 +1181,9 @@ public sealed partial class Server
         int line = p.GetProperty("position").GetProperty("line").GetInt32() + 1;
 
         string? text = null;
-        if (book.Decl.Values.FirstOrDefault(v => book.LineOf(v.At) == line) is { } value) text = book.Explain(value.Name);
+        // (On whichever line of a statement written over several: it said nothing on the lines it goes on over.)
+        bool On(Statement at) => book.LineOf(at) is > 0 and var first && line >= first && line <= first + book.Tree.MoreLines(at);
+        if (book.Decl.Values.FirstOrDefault(v => On(v.At)) is { } value) text = book.Explain(value.Name);
         // (On a fit's line, or a line under it: the line it found, with its errors.)
         else if (book.Decl.Fits.Where(f => book.LineOf(f.At) <= line).MaxBy(f => book.LineOf(f.At)) is { } fit && book.Fits.FirstOrDefault(f => f.Name == fit.Name) is { } found
             && (book.LineOf(fit.At) == line || Enumerable.Range(book.LineOf(fit.At), line - book.LineOf(fit.At) + 1).All(l => l == book.LineOf(fit.At) || doc.Text.Split('\n') is var all && l - 1 < all.Length && all[l - 1].StartsWith(' '))))
@@ -1190,7 +1192,7 @@ public sealed partial class Server
         {
             foreach (var t in book.Tables)
             {
-                var column = t.Columns.FirstOrDefault(c => c.Decl is { Formula: not null } decl && book.LineOf(decl.At) == line);
+                var column = t.Columns.FirstOrDefault(c => c.Decl is { Formula: not null } decl && On(decl.At));
                 if (column == null) continue;
                 text = t.RowCount == 0 ? $"'{t.Name}' has no rows yet." : book.ExplainCell(t, 0, column);
                 break;

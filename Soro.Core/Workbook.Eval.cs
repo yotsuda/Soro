@@ -424,6 +424,9 @@ public sealed partial class Workbook
                 (TypeKind.DateTime, DateValue day) => new DateTimeValue(day.D.ToDateTime(TimeOnly.MinValue)),
                 (TypeKind.Ref, RowValue r) when type.Table is { } of && r.Table == of.Name => v,
                 (TypeKind.Date, DateTimeValue) => Err("SR302", $"'{name}' is declared date, but its formula gives a date and time: its day is (…).date"),
+                // (A unit the book says to be so much time, `unit コマ = 90min`: no length of time itself, DESIGN.md §11.489,
+                // and what turns one into it is said, as of a number in another unit of its kind.)
+                (TypeKind.Unit, SpanValue) when type.Unit is { } of => Err("SR302", $"'{name}' is declared {type}, but its formula gives {Kind(v)}{Converted(Unit.Of("s"), of, formula)}"),
                 _ => Err("SR302", $"'{name}' is declared {type}, but its formula gives {Kind(v)}"),
             };
         switch (type.Kind)
@@ -1617,6 +1620,22 @@ public sealed partial class Workbook
             : $": give it the unit (`({written}) * 1{unit}`)";
     }
 
+    // A number held against a length of time: what makes the one the other. Of a number in a unit the book says to be
+    // so much time (`unit コマ = 90min`), `in`; of any other, multiplied by one. (`5コマ > 3h` was told `ms * 1ms`.)
+    string SpanHint(Value number, Expr said, Ctx ctx) => InTime(number, said, ctx) ?? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `second * 1s`)";
+
+    string? InTime(Value number, Expr said, Ctx ctx)
+    {
+        if (number is NumberValue { Unit: { IsNone: false, IsAny: false } unit })
+            try
+            {
+                if (Turning(unit, Unit.Of("min")) != null)
+                    return $": a number in {unit} is a length of time once it is turned into a unit of time with `in` (`({ctx.Formula.Slice(said)} in min)`)";
+            }
+            catch (OverflowException) { }
+        return null;
+    }
+
     // Two numbers of one kind and two units (m and cm, 人年 and 人月 where the book says how many): they are not added
     // or held against each other as they stand, and what makes them one unit is said. (It was "cannot add a number in
     // 人年 and a number in 人月", of a book whose own line says that a 人年 is 12 人月.)
@@ -1853,7 +1872,7 @@ public sealed partial class Workbook
                 return Err("SR303", $"a level is compared with a level as `level()` writes it: \"{meant}\", not \"{(LevelRank(ls) == null ? ls : rs)}\" ({string.Join(", ", LogLevels.Select(x => x.Level))})");
             var order = Order(l, r);
             // (A number of milliseconds against a length of time: what makes the one the other is said.)
-            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? ": a number becomes a length of time multiplied by one (`ms * 1ms`, `second * 1s`)" : UnitHint(l, r, b, ctx);
+            string hint = (l, r) is (NumberValue, SpanValue) or (SpanValue, NumberValue) ? SpanHint(l is NumberValue ? l : r, l is NumberValue ? b.Left : b.Right, ctx) : UnitHint(l, r, b, ctx);
             if (order == null) return Err("SR303", $"cannot compare {Kind(l)} with {Kind(r)} in '{ctx.Formula.Slice(b)}'{hint}{OneKindHint(l, r, b, ctx)}");
             return BoolValue.Of(b.Op switch { "<" => order < 0, "<=" => order <= 0, ">" => order > 0, _ => order >= 0 });
         }
@@ -1890,7 +1909,8 @@ public sealed partial class Workbook
                 return Err("SR303", $"'{ctx.Formula.Slice(b)}' is out of the days and times that can be written");
             }
             return Err("SR303", $"'{b.Op}' cannot be done with {Kind(l)} and {Kind(r)} in '{ctx.Formula.Slice(b)}'"
-                + (l is SpanValue && r is NumberValue || l is NumberValue && r is SpanValue ? ": a length of time is written 0.25s, 90s, 10min, 1.5h or 3d, and its number is .milliseconds, .seconds, .minutes, .hours or .days" : ""));
+                + (l is SpanValue && r is NumberValue || l is NumberValue && r is SpanValue
+                    ? InTime(l is NumberValue ? l : r, l is NumberValue ? b.Left : b.Right, ctx) ?? ": a length of time is written 0.25s, 90s, 10min, 1.5h or 3d, and its number is .milliseconds, .seconds, .minutes, .hours or .days" : ""));
         }
 
         if (l is not NumberValue x || r is not NumberValue y)
@@ -8044,8 +8064,7 @@ public sealed partial class Workbook
         // What picks one of the values (the largest, the middle one, the 95th in a hundred) picks among those there are: an
         // empty cell is none of them (a log's lines that say no time, the rows of a source without the column). What
         // combines all of them (a sum, an average) would come out otherwise with the empty ones counted: it says so.
-        if (empties > 0 && call.Name is not ("max" or "min" or "median" or "percentile"))
-            return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
+        if (empties > 0 && call.Name is not ("max" or "min" or "median" or "percentile")) return EmptiesSaid(empties, rows.Count, text, source, firstEmpty);
 
         // percentile(ms, 95%): which one, a part of a hundred written as one (as Excel's PERCENTILE.INC: between two values,
         // the part of the way). A plain number is not taken: Excel says 0.95 and numpy 95, and either, read as the other,
@@ -8199,7 +8218,10 @@ public sealed partial class Workbook
         return low >= sorted.Count - 1 ? sorted[^1] : sorted[low] + (sorted[low + 1] - sorted[low]) * (rank - low);
     }
 
-    static Value Combine(string name, List<Value> values, string text, decimal at = 50)
+    // (`weights`, of an average alone: how much each of the values counts against the others, one for each of them in
+    // their order, their sum not nought. The kinds an average takes and what it says of them are told here once, for
+    // the plain one and the weighted: DESIGN.md §11.508.)
+    static Value Combine(string name, List<Value> values, string text, decimal at = 50, List<decimal>? weights = null)
     {
         if (name is "min" or "max")
         {
@@ -8226,14 +8248,15 @@ public sealed partial class Workbook
             values = [.. values.Select(v => v is SpanValue ? v : new SpanValue(TimeSpan.Zero))];
         if (values.Count > 0 && values.All(v => v is SpanValue) && name is "sum" or "cumsum" or "avg" or "median" or "percentile")
         {
-            var ticks = values.Select(v => (decimal)((SpanValue)v).S.Ticks).Order().ToList();
+            var ticks = values.Select(v => (decimal)((SpanValue)v).S.Ticks).ToList();
+            if (name is "median" or "percentile") ticks.Sort();
             // (Past the longest length of time there is, some 29,000 years: `sum` of two of 10000000d. It ended the
             // calculation of the whole book, SR191.)
             try
             {
                 return new SpanValue(TimeSpan.FromTicks((long)(name switch
                 {
-                    "avg" => ticks.Sum() / ticks.Count,
+                    "avg" => weights == null ? ticks.Sum() / ticks.Count : Weighed(ticks, weights),
                     "percentile" => Percentile(ticks, at),
                     "median" => ticks.Count % 2 == 1 ? ticks[ticks.Count / 2] : (ticks[ticks.Count / 2 - 1] + ticks[ticks.Count / 2]) / 2,
                     _ => ticks.Sum(),
@@ -8261,14 +8284,14 @@ public sealed partial class Workbook
         var unit = numbers.Select(n => n.Unit).FirstOrDefault(u => !u.IsAny) ?? Unit.Any;
         bool percent = numbers.All(n => n.Percent);
         decimal total;
-        try { total = numbers.Sum(n => n.N); }
+        try { total = weights == null ? numbers.Sum(n => n.N) : Weighed([.. numbers.Select(n => n.N)], weights); }
         catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
         switch (name)
         {
             case "sum" or "cumsum":
                 return new NumberValue(total, unit, percent);
             case "avg":
-                return new NumberValue(total / numbers.Count, unit, percent);
+                return new NumberValue(weights == null ? total / numbers.Count : total, unit, percent);
             case "product":
                 // Units multiplied by one another say nothing (円 × 円 × 円): the product is a plain number.
                 try { return new NumberValue(numbers.Aggregate(1m, (all, n) => all * n.N), Unit.None); }
@@ -8362,38 +8385,29 @@ public sealed partial class Workbook
             values.Add(v);
             weights.Add(n);
         }
-        if (empties > 0)
-            return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
+        if (empties > 0) return EmptiesSaid(empties, rows.Count, text, source, firstEmpty);
         if (unweighed > 0)
             return Err("SR306", $"{unweighed} of the {rows.Count} weights '{by}' are empty (the first is row {Quote(RowLabel(source, firstUnweighed))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{by} ?? 0' for those rows to count for nothing, or 'where {by} is not empty' to leave them out");
         if (under is var (less, at))
             return Err("SR303", $"a weight is 0 or more, and '{by}' is {Format(less)} (row {Quote(RowLabel(source, at))} of '{source.Name}')");
 
-        try
-        {
-            decimal all = weights.Sum();
-            if (all == 0) return EmptyValue.Instance;
-            // (Lengths of time are averaged as numbers are; a nought of no unit yet among them is no time at all: Combine.)
-            if (values.Any(v => v is SpanValue) && values.All(v => v is SpanValue || Unsettled(v)))
-            {
-                decimal ticks = 0;
-                for (int i = 0; i < values.Count; i++) if (values[i] is SpanValue span) ticks += span.S.Ticks * weights[i];
-                return new SpanValue(TimeSpan.FromTicks((long)(ticks / all)));
-            }
-            NumberValue? said = null;
-            decimal sum = 0;
-            bool percent = true;
-            for (int i = 0; i < values.Count; i++)
-            {
-                if (values[i] is not NumberValue n) return Err("SR303", $"avg needs numbers, but '{text}' is {Kind(values[i])}");
-                if (said != null && !Unit.Compatible(said.Unit, n.Unit)) return Err("SR302", $"avg cannot mix {Kind(said)} and {Kind(n)} in '{text}'");
-                if (!n.Unit.IsAny) said ??= n;
-                percent &= n.Percent;
-                sum += n.N * weights[i];
-            }
-            return new NumberValue(sum / all, said?.Unit ?? Unit.Any, percent);
-        }
-        catch (OverflowException) { return Err("SR303", $"the avg of '{text}' by the weights '{by}' is too large a number"); }
+        try { if (weights.Sum() == 0) return EmptyValue.Instance; }
+        catch (OverflowException) { return Err("SR303", $"the weights '{by}' come to too large a number"); }
+        // (What the values are, and what an average says of those it does not take, is the plain average's: Combine.)
+        return Combine("avg", values, text, weights: weights);
+    }
+
+    // What is said of empty values among those a sum or an average (plain or weighted) is of: an empty cell is not zero.
+    Value EmptiesSaid(int empties, int of, string text, TableData source, int first) =>
+        Err("SR306", $"{empties} of the {of} values of '{text}' are empty (the first is row {Quote(RowLabel(source, first))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
+
+    // What numbers come to with each counted for as much as its weight: the sum of each times its weight, over the sum
+    // of the weights (which is not nought).
+    static decimal Weighed(List<decimal> of, List<decimal> weights)
+    {
+        decimal sum = 0;
+        for (int i = 0; i < of.Count; i++) sum += of[i] * weights[i];
+        return sum / weights.Sum();
     }
 
     // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 same 月).

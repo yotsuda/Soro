@@ -57,7 +57,23 @@ public static class Refactor
     /// book (a subset, a table of a book it uses); the condition reads the row that asks (`this.`), which a subset has
     /// not. (The same condition written in three places and changed in two is the mistake this is for.)
     /// </summary>
+    /// <remarks>Of a statement written over several lines too, the condition on whichever of its lines: looked for in the
+    /// book with each statement on one line, and written where the letters stand (SeveralLines). A condition that goes
+    /// over two lines itself is none of them. DESIGN.md §11.508.</remarks>
     public static Extraction? SubsetOf(Workbook wb, string bookPath, string bookText, int line, int character)
+    {
+        if (SeveralLines.Of(bookText) is not { } several) return SubsetIn(wb, bookPath, bookText, line, character);
+        var (at, from) = several.There(line, character);
+        if (SubsetIn(wb, bookPath, several.Text, at, from) is not { } made) return null;
+        var back = several.Back(bookPath, new GridChange(true, "", [.. made.Edits]));
+        if (!back.Ok || back.Cuts.Count > 0) return null;
+        // (The line of the new subset: under the last line of the statement it is put after.)
+        var added = made.Edits.FirstOrDefault(e => e.Text.StartsWith('\n'));
+        int nameLine = added == null ? made.NameLine : back.Edits.First(e => e.Text == added.Text).Line + 1;
+        return made with { Edits = [.. back.Edits], NameLine = nameLine };
+    }
+
+    static Extraction? SubsetIn(Workbook wb, string bookPath, string bookText, int line, int character)
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         if (line < 0 || line >= lines.Length) return null;

@@ -86,7 +86,7 @@ public sealed partial class Workbook
                 // Random edits, number 818; DESIGN.md §11.369.)
                 var said = _said.Where(s => !FollowsUnread(s.Said)).ToList();
                 var seen = said.Select(s => _tree.UsedAt(s.At) != null ? _tree.Placed(AsWritten(s.Said), s.At, s.Inner)
-                    : QuickFixes.WithNear(AsWritten(s.Said) with { Line = s.At == null ? s.Said.Line : LineOf(s.At) + s.Inner }, s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
+                    : QuickFixes.WithNear(_tree.OnItsLine(AsWritten(s.Said), s.At, s.Inner),s.Inner == 0 && !(s.At != null && _tree.Asked.Contains(s.At)) ? s.At?.Text : null)).ToList();
                 // (A stable sort: those of one line in the order they were found. Those of a book used all stand at
                 // its `use` line: in the order of the lines they are of there, which is not when each was found. The
                 // keys of a table were looked at earlier in a version made from the one before, to see whether what

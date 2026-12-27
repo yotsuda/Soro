@@ -74,9 +74,33 @@ public sealed class BookTree
     /// </summary>
     public Diagnostic Placed(Diagnostic said, Statement? at, int inner)
     {
-        if (UsedAt(at) is not var (use, path, line)) return said with { Line = at == null ? said.Line : LineOf(at) + inner };
+        if (UsedAt(at) is not var (use, path, line)) return OnItsLine(said, at, inner);
         return said with { Line = LineOf(use), Message = $"{System.IO.Path.GetFileName(path)}:{line + inner}: {said.Message}", From = -1, To = -1, Fixes = [] };
     }
+
+    /// <summary>
+    /// A finding said at a statement of this book, at its line. Of a statement written over several lines, one said of
+    /// letters of it (read as it is on one line) is said at the line those letters stand on and where they stand there:
+    /// it was said at the statement's first line, by where they are in the statement on one line, and the editor's
+    /// mark was under other letters of the first line, or, past its end, under the whole of it. DESIGN.md §11.508.
+    /// </summary>
+    internal Diagnostic OnItsLine(Diagnostic said, Statement? at, int inner)
+    {
+        if (at == null) return said;
+        int line = LineOf(at) + inner;
+        if (said.From < 0 || inner != 0 || line == 0 || !More.ContainsKey(at)) return said with { Line = line };
+        _several ??= BookParser.Several(Text.Replace("\r\n", "\n").Split('\n'));
+        if (_several.FirstOrDefault(s => s.First == line - 1).Parts is not { } parts) return said with { Line = line };
+        // (Letters over two of its lines: those of the line they begin on.)
+        var part = parts.FirstOrDefault(p => said.From < p.At + p.Length) ?? parts[^1];
+        int from = Math.Clamp(said.From - part.At, 0, part.Length), to = Math.Clamp(said.To - part.At, from, part.Length);
+        // (A fix of it is looked for on the finding's line: on another line than the first, those that change words
+        // there; one that writes a line under it, or sets the line further in, is of the statement's first line.)
+        var fixes = part.Line + 1 == line ? said.Fixes : [.. said.Fixes.Where(f => f.Edits.All(e => e.Below == 0 && e.Old.Trim().Length > 0))];
+        return said with { Line = part.Line + 1, From = part.Start + from, To = part.Start + to, Fixes = fixes };
+    }
+
+    List<(int First, int Last, string Whole, List<BookParser.Part> Parts, bool Closed)>? _several;
 }
 
 /// <summary>

@@ -86,6 +86,11 @@ public static partial class BookParser
     // the rest of a line was taken as it stood, and a line of a text under `about` written not deep enough, `note これは…`,
     // was read as the table's note, with nothing said: every word that takes words takes them quoted, and a line of a
     // text can be none of them. DESIGN.md §11.344.
+    // What a `note` says, of a thing that has none yet: a second one took the place of the first without a word, under
+    // whatever it stood (DESIGN.md §11.508).
+    static string OneNote(string? before, string of, string keyword, string rest) => before == null ? Said(keyword, rest)
+        : throw new SyntaxException($"{of} has one `note`, and the one above this says {Lexer.Literal(before)}: what there is to say of it is one text");
+
     internal static string Said(string keyword, string rest)
     {
         string said = rest.Trim();
@@ -222,26 +227,31 @@ public static partial class BookParser
     public static string WholeBefore(string[] lines, int at, int character)
     {
         string before = lines[at][..character];
-        int own = IndentOf(lines[at]);
-        for (int k = at - 1; k >= 0 && k >= at - 200; k--)
+        string? whole = null;
+        int least = IndentOf(lines[at]);
+        // Each line above that is less far in than every line between: the statement may go on from it. Where it begins
+        // is the one furthest up from which it does. (The first of them was taken, and that was all: a line the
+        // statement goes on over may open a bracket of its own, `x > 1, sum(`, and a line under that one was told as
+        // if the statement began there, with what a `col` or a `where` before it says of the names unknown.)
+        for (int k = at - 1; k >= 0 && k >= at - 200 && least > 0; k--)
         {
             if (lines[k].Trim().Length == 0) break;
-            if (IndentOf(lines[k]) >= own) continue;
+            if (IndentOf(lines[k]) >= least) continue;
             if (IsText(lines[k])) break;
-            // (The first line above that is less far in: the statement goes on from it, or this line is one of its own.)
-            int depth = Open(StripComment(lines[k]), 0), indent = IndentOf(lines[k]);
-            var whole = new System.Text.StringBuilder(StripComment(lines[k]).TrimEnd());
+            least = IndentOf(lines[k]);
+            int depth = Open(StripComment(lines[k]), 0);
+            var so = new System.Text.StringBuilder(StripComment(lines[k]).TrimEnd());
             for (int j = k + 1; j < at && depth > 0; j++)
             {
+                if (!GoesOn(lines[j], least)) { depth = 0; break; }
                 var next = StripComment(lines[j]).Trim();
-                if (!GoesOn(lines[j], indent)) { depth = 0; break; }
                 if (next.Length == 0) continue;
-                Join(whole, next);
+                Join(so, next);
                 depth = Open(next, depth);
             }
-            return depth > 0 ? Join(whole, before.TrimStart()).ToString() : before;
+            if (depth > 0) whole = Join(so, before.TrimStart()).ToString();
         }
-        return before;
+        return whole ?? before;
     }
 
     // The next line of a statement written over several, put after what is read of it so far: a blank between them,
@@ -1272,7 +1282,7 @@ public static partial class BookParser
                             view.Across = RequireColumn(rest);
                             break;
                         case "show": view.Show.AddRange(Names(rest)); break;
-                        case "note": view.Note = Said(keyword, rest); break;
+                        case "note": view.Note = OneNote(view.Note, "a view", keyword, rest); break;
                         case "stripes":
                             if (!TableDecl.Shades.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a shade of stripes: write one of {string.Join(", ", TableDecl.Shades)}");
                             view.Stripes = rest.Trim();
@@ -1307,7 +1317,7 @@ public static partial class BookParser
                             if (!ChartDecl.Kinds.Contains(rest.Trim())) throw new SyntaxException($"'{rest.Trim()}' is not a kind of chart: write one of {string.Join(", ", ChartDecl.Kinds)}");
                             chart.Kind = rest.Trim();
                             break;
-                        case "note": chart.Note = Said(keyword, rest); break;
+                        case "note": chart.Note = OneNote(chart.Note, "a chart", keyword, rest); break;
                         // (Under a scatter: columns drawn as a line through the points. They are drawn, so they are of `y` too.)
                         case "line":
                             if (rest.Trim().Length == 0) throw new SyntaxException("write: line COLUMN, … (the columns a scatter draws as a line through its points; the kind of a chart of lines is `kind line`)");
@@ -1410,7 +1420,7 @@ public static partial class BookParser
                             fit.Origin = true;
                             break;
                         case "by": fit.By.AddRange(Names(rest)); break;
-                        case "note": fit.Note = Said(keyword, rest); break;
+                        case "note": fit.Note = OneNote(fit.Note, "a fit", keyword, rest); break;
                         default: throw new SyntaxException($"unknown keyword '{keyword}' under fit ({string.Join(", ", FitWords)})");
                     }
                 }
@@ -1419,7 +1429,7 @@ public static partial class BookParser
                     // (`exclude none`: the book as if no cell were left out, beside it. Soro-Lab F0028.)
                     if (body.Trim() == "exclude none") scenario.KeepExcluded = true;
                     // (`note "…"`: what the scenario is for, as under a table: DESIGN.md §11.497.)
-                    else if (keyword == "note") scenario.Note = Said(keyword, rest);
+                    else if (keyword == "note") scenario.Note = OneNote(scenario.Note, "a scenario", keyword, rest);
                     else if (keyword == "exclude") throw new SyntaxException("under a scenario, `exclude none`: the book with every cell its tables leave out used again");
                     else if (!Given(s, keyword, body, rest, scenario.Sets, scenario.Rows, "scenario"))
                         throw new SyntaxException($"under a scenario, each thing it gives is a line `given …`: {GivenHow}; and `exclude none`, `note \"…\"`");
@@ -1432,7 +1442,7 @@ public static partial class BookParser
                         if (rest.Length == 0) throw new SyntaxException("`expect` says what must hold on its own line, a line for each: expect A = B (any condition, as a `check` says one)");
                         test.Expect.Add(s.Read("expect", () => Expectation.Read(rest, s)));
                     }
-                    else if (keyword == "note") test.Note = Said(keyword, rest);
+                    else if (keyword == "note") test.Note = OneNote(test.Note, "a test", keyword, rest);
                     else if (!Given(s, keyword, body, rest, test.Given, test.Rows, "given"))
                         throw new SyntaxException($"under a test, a line each: `given …` ({GivenHow}) and `expect CONDITION` (what must hold then); and `note \"…\"`");
                 }
@@ -1470,7 +1480,7 @@ public static partial class BookParser
                                 if (rest.Length <= 2) throw new SyntaxException($"`subject to` says its condition on its own line: {subjectHow}");
                                 solve.Conditions.Add(s.Read("subject", () => SolveCondition.Read(rest[3..].Trim(), s)));
                                 break;
-                            case "note": solve.Note = Said(keyword, rest); break;
+                            case "note": solve.Note = OneNote(solve.Note, "a solve", keyword, rest); break;
                             default:
                                 throw new SyntaxException($"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to, note)");
                         }
@@ -1552,7 +1562,7 @@ public static partial class BookParser
             switch (keyword)
             {
                 case "note":
-                    if (_home == null) book.Note = Said(keyword, rest);
+                    if (_home == null) book.Note = OneNote(book.Note, "a book", keyword, rest);
                     return;
                 // What the charts of the book are drawn in, and how: each chart may say its own under it.
                 case "colors":
@@ -1734,6 +1744,8 @@ public static partial class BookParser
                 {
                     var unit = s.Read("unit", () => UnitOf(rest, s));
                     if (!Book.Units.TryGetValue(unit.Name, out var said)) Book.Units[unit.Name] = unit;
+                    // (Said again as the same thing, in this book or in one it uses: the one unit, and nothing of the
+                    // first is lost by it, as of a `note` said twice it is. One rule wherever it is said. DESIGN.md §11.508.)
                     else if (said.Times != unit.Times || !Equals(said.Of, unit.Of))
                         throw new SyntaxException($"the unit '{unit.Name}' is said twice, as two things (`{said.At.Text.Trim()}`): a unit is one thing in a book, and in the books it uses");
                     return null;
@@ -2639,10 +2651,14 @@ public static partial class BookParser
                         // §11.504, §11.506.)
                         if (_lastCol.Subset)
                         {
-                            Book.Tables.Last(rows => rows.Subset && rows.Name == _lastCol.Name).Note = Said(keyword, rest);
-                            return null;
+                            var subset = Book.Tables.Last(rows => rows.Subset && rows.Name == _lastCol.Name);
+                            subset.Note = OneNote(subset.Note, "a subset", keyword, rest);
+                            // (Still the subset's lines: a second `note` under it was the table's, and took the place
+                            // of the table's own without a word.)
+                            return _lastCol;
                         }
                         var col = _lastCol;
+                        OneNote(col.Note, "a column", keyword, rest);
                         string said = Words(col.At.Text).After;
                         var noted = col.At.Read($"col\u0001{rest}", () => Col(said, col.At, Said(keyword, rest)));
                         // (Said in each source on lines of its own, before or after the note: those kept.)
@@ -2650,7 +2666,7 @@ public static partial class BookParser
                         table.Cols[table.Cols.FindLastIndex(c => c.At == col.At)] = placed;
                         return noted;
                     }
-                    table.Note = Said(keyword, rest);
+                    table.Note = OneNote(table.Note, table.IsPivot ? "a pivot" : "a table", keyword, rest);
                     return null;
 
                 case "-":

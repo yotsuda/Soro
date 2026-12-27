@@ -2507,8 +2507,10 @@ public sealed partial class Workbook
         decimal.TryParse(figures.Normalize(System.Text.NormalizationForm.FormKC).Replace(",", ""), System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var n) ? n : null;
 
     // The numbers a formula is written with: the 30 of `within 30s`, the 3 of `within 3 rows`, the 0.5 of `<= 0.5`. Not
-    // the parts of a day (`2026-10-24`), nor a code in hex.
-    [GeneratedRegex(@"(?<![\p{L}\p{Nd}_.])\d[\d,]*(?:\.\d+)?(?=(?:ms|s|min|h|d)?(?![\p{L}\p{Nd}_]))")]
+    // the parts of a day (`2026-10-24`), nor a code in hex. In whatever unit it is written, `1000円`, `5cm`, `3人月`
+    // (only the units of time were taken for one: the label "合計は 1000 円" over `total = 1000円` was told that it
+    // types 1000 of the data. DESIGN.md §11.508).
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}_.])\d[\d,]*(?:\.\d+)?(?![\p{Nd}_]|[xX][0-9A-Fa-f])")]
     private static partial Regex NumberInFormula();
 
     static IEnumerable<decimal> NumbersOf(string formula) =>

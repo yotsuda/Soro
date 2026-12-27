@@ -2927,6 +2927,21 @@ public class LspTests
     }
 
     [Fact]
+    public async Task Hover_explains_a_formula_on_whichever_line_of_a_statement_written_over_several()
+    {
+        // (On the statement's first line alone: the lines it goes on over said nothing. DESIGN.md §11.508.)
+        var (rpc, client, uri, _) = await Open("value v = sum(\n    1,\n    2)\ntable t\n  key k\n  col a : int\n  col b = if(\n      a > 1,\n      a * 2, 0)\n  - x, 3\n");
+        Take(client.Previews);
+        async Task<string?> At(int line) => await rpc.InvokeWithParameterObjectAsync<JsonElement>("textDocument/hover", new { textDocument = new { uri }, position = new { line, character = 6 } })
+            is { ValueKind: JsonValueKind.Object } hover ? hover.GetProperty("contents").GetProperty("value").GetString() : null;
+        Assert.Contains("=> 3", await At(0));
+        Assert.Equal(await At(0), await At(2));
+        Assert.Contains("=> 6", await At(6));
+        Assert.Equal(await At(6), await At(8));
+        Assert.Null(await At(5));
+    }
+
+    [Fact]
     public async Task A_table_begun_whose_empty_file_is_open_in_an_editor_is_calculated_and_shown()
     {
         // A table made from the preview (its name, an empty file beside the book), the file open in an editor: the book

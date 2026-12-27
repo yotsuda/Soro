@@ -65,10 +65,11 @@ public class ContinuationTests
         // (No bracket open: an operator at the end of a line does not go on.)
         var plus = new Workbook(Table + "  col more = score +\n      1\n", TestDirs.New());
         Assert.Contains(plus.Diagnostics, d => d.Severity == Severity.Error && d.Line == 7);
-        // (Never closed: one finding, at its first line; what stands after is read as ever.)
+        // (Never closed: one finding, where the reading of it stopped, the end of its last line, DESIGN.md §11.508;
+        // what stands after is read as ever.)
         var open = new Workbook(Table + "  col grade = if(\n      score >= 80, \"A\",\n      \"B\"\n  col twice = score * 2\n", TestDirs.New());
         Assert.Single(open.Diagnostics, d => d.Severity == Severity.Error);
-        Assert.Equal(7, open.Diagnostics.Single(d => d.Severity == Severity.Error).Line);
+        Assert.Equal(9, open.Diagnostics.Single(d => d.Severity == Severity.Error).Line);
         Assert.NotNull(open.FindTable("scores")!.Find("twice"));
         // (A bracket in a text is no bracket; a text under `about` is none of the book.)
         var quoted = new Workbook(Table + "  col said = \"(\"\n  col twice = score * 2\n  about\n    (a text, with a bracket open\n\n    and more\n", TestDirs.New());
