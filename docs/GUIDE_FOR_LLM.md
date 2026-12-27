@@ -951,8 +951,8 @@ check trend.r > 0.999
 - Residuals: `col residual = periodSq - trend.at(L)` under the table.
 - Drawn: a `kind scatter` with `x` and `y` of the fit's columns and `fit NAME` under it (6); along a column of numbers the marks are numbers and the unit is in the axis's words (`L / m`, or `xlabel`). Of a fit
   `by` a column, the chart is split `by` the same column.
-- To Excel: SLOPE, INTERCEPT, CORREL, RSQ and LINEST, when the fit is of two columns of its table and
-  every row (no `where`, `weight`, `by`, empty cell); else its numbers.
+- To Excel: SLOPE, INTERCEPT, CORREL, RSQ and its errors as formulas, when the fit is of two columns of
+  its table (the rows of a `where` and the line of one value of a `by` too); weighted, its numbers.
 ## 7. Solve
 
 When values are to be found rather than given (what price breaks even, how to share out a budget),

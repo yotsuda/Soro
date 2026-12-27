@@ -538,18 +538,60 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
 
     // A part of a fit as Excel finds it: SLOPE, INTERCEPT, CORREL, RSQ, and LINEST for the errors and for a line through
     // the origin. Only of a fit Excel's functions are of: one line of a table of the workbook, its x and its y columns
-    // of it, every row a point (no `where`, no weight, no empty cell: Excel's functions take no such thing). Else the
-    // number is written.
-    string FitPart(Fit fit, string part)
+    // of it, no weight. Of every row a point, the functions as they are. Of the rows a `where` keeps, of the line of one
+    // value of a `by` column (`byDevice["A"]`, `byDevice[device]` on a row) and past rows whose x or y is empty, the
+    // points are picked by IF, in a formula entered as an array: SLOPE, INTERCEPT, CORREL and RSQ leave out a pair one
+    // of which is no number (held against Excel itself), LINEST does not, and the errors are STEYX over the spread of
+    // x. Else the number is written. DESIGN.md §11.513.
+    string FitPart(Fit fit, string part, Scope s, Expr? key = null)
     {
-        if (fit.Wrong != null || fit.By.Count > 0) throw No($"the fit '{fit.Name}' is {(fit.Wrong != null ? "not made" : "a line for each value of a column")}, which Excel's functions do not find");
-        if (fit.Narrowed || fit.Weighted) throw No($"the fit '{fit.Name}' is of {(fit.Weighted ? "rows weighted" : "the rows a `where` keeps")}, which Excel's functions do not find");
-        var line = fit.Lines[0];
-        if (line.Skipped > 0) throw No($"the fit '{fit.Name}' leaves out rows whose x or y is empty, which Excel's LINEST does not");
+        if (fit.Wrong != null) throw No($"the fit '{fit.Name}' is not made, which Excel's functions do not find");
+        if (fit.Weighted) throw No($"the fit '{fit.Name}' is of rows weighted, which Excel's functions do not find");
         if (wb.FindTable(fit.Source) is not { } t || t.Find(fit.Y) is not { } y || t.Find(fit.X) is not { } x)
             throw No($"the fit '{fit.Name}' is of formulas ({fit.Y}, {fit.X}), not of columns: give them columns (col NAME = …) and fit those");
         if (KindOf(t, y).Kind is Time.Span or Time.Moment || KindOf(t, x).Kind is Time.Span or Time.Moment) throw No($"the fit '{fit.Name}' is of times or lengths of time, which Excel holds as days");
         string ys = Whole(t, y.Name), xs = Whole(t, x.Name), origin = fit.Origin ? "FALSE" : "TRUE";
+
+        // Which rows are its points, where not every row is one.
+        var among = new List<string>();
+        if (fit.By.Count > 0)
+        {
+            if (fit.By.Count > 1 || key == null) throw No($"the fit '{fit.Name}' is a line for each value of {(fit.By.Count > 1 ? "several columns" : "a column")}, which Excel's functions do not find");
+            if (s.Array) throw No($"a line of the fit '{fit.Name}' asked for all rows at once");
+            var by = t.Find(fit.By[0]) ?? throw No($"'{t.Name}' has no column '{fit.By[0]}'");
+            among.Add(Same(Whole(t, by.Name), Expr(key, s), SideOf(t, by), SideOf(key, s), array: true));
+        }
+        else if (key != null) throw No($"the fit '{fit.Name}' is one line, and a value in brackets names none");
+        if (fit.Where != null) among.Add($"({Truth(fit.Where.Root, new Scope(t, true, s))})");
+        int kept = among.Count;
+        if (Empties(t, x)) among.Add($"({xs}<>\"\")");
+        if (Empties(t, y)) among.Add($"({ys}<>\"\")");
+        if (among.Count > 0)
+        {
+            string points = string.Join("*", among), py = $"IF({points},{ys})", px = $"IF({points},{xs})";
+            string Sum(string of) => $"SUM(IF({points},{of}))";
+            return Entered(part switch
+            {
+                "slope" => fit.Origin ? $"({Sum($"{xs}*{ys}")}/{Sum($"{xs}*{xs}")})" : $"SLOPE({py},{px})",
+                "intercept" => fit.Origin ? "0" : $"INTERCEPT({py},{px})",
+                "r" => $"CORREL({py},{px})",
+                "r2" => $"RSQ({py},{px})",
+                "n" => $"SUMPRODUCT({points}*1)",
+                // (The rows it would be of, less its points.)
+                "skipped" => kept == among.Count ? "0" : $"({(kept == 0 ? $"ROWS({xs})" : $"SUMPRODUCT({string.Join("*", among.Take(kept))}*1)")}-SUMPRODUCT({points}*1))",
+                // (The errors are of the rows left over: none, of two points and a line through both, where STEYX divides by nought.)
+                "slopeError" when !fit.Origin => $"IFERROR(STEYX({py},{px})/SQRT(DEVSQ({px})),\"\")",
+                "interceptError" when !fit.Origin => $"IFERROR(STEYX({py},{px})*SQRT(SUMSQ({px})/(COUNT({px})*DEVSQ({px}))),\"\")",
+                // (Through the origin: what is left of y² about the line, over the rows left over and the sum of x².)
+                "slopeError" => $"IFERROR(SQRT(({Sum($"{ys}*{ys}")}-{Sum($"{xs}*{ys}")}^2/{Sum($"{xs}*{xs}")})/(SUMPRODUCT({points}*1)-1)/{Sum($"{xs}*{xs}")}),\"\")",
+                "interceptError" => "0",
+                "xMin" => $"MIN({px})",
+                "xMax" => $"MAX({px})",
+                _ => throw No($"'{fit.Name}.{part}' has no Excel formula here"),
+            });
+        }
+
+        var line = fit.Lines[0];
         // (The errors are of the rows left over: none, of two points and a line through both.)
         int free = line.N - (fit.Origin ? 1 : 2);
         return part switch
@@ -567,6 +609,14 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             _ => throw No($"'{fit.Name}.{part}' has no Excel formula here"),
         };
     }
+    // The fit a call is of, `検量線.at(x)`, or one line of it, `byDevice[device].at(x)`: whether it is written so, and the value in the brackets.
+    static (bool Whole, Expr? Key) LineOf(PathExpr p) => p.Segs switch
+    {
+        [NameSeg] => (true, null),
+        [NameSeg, IndexSeg { Keys: [var key] }] => (true, key),
+        _ => (false, null),
+    };
+
     // A value of the book that is a row (a mark), and a time across from it.
     bool RowAgainstTime(Expr row, Expr time, Scope s) =>
         row is PathExpr { Segs: [NameSeg named] } && (s.Table?.Find(named.Name) == null) && wb.Values.FirstOrDefault(v => v.Name == named.Name).Value is RowValue
@@ -741,9 +791,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return Aggregate(c, s);
 
             // 検量線.at(濃度), 検量線.xAt(吸光度): the line at an x, the x of a y.
-            case CallExpr { Name: ".at" or ".xAt", Args: [PathExpr { Segs: [NameSeg named] }, var given] } c when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { } fit:
+            case CallExpr { Name: ".at" or ".xAt", Args: [PathExpr { Segs: [NameSeg named, ..] } line, var given] } c when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { } fit && LineOf(line) is var (whole, key) && whole:
             {
-                string slope = FitPart(fit, "slope"), intercept = FitPart(fit, "intercept"), number = Expr(given, s);
+                string slope = FitPart(fit, "slope", s, key), intercept = FitPart(fit, "intercept", s, key), number = Expr(given, s);
                 // (A length of time is given as its seconds, as the book takes it: in Excel it is days.)
                 var kind = TimeOf(given, s).Kind;
                 if (kind == Time.Span) number = $"({number}*86400)";
@@ -751,9 +801,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 return c.Name == ".at" ? $"({slope}*{number}+{intercept})" : $"(({number}-{intercept})/{slope})";
             }
 
-            case CallExpr { Name: ".inRange", Args: [PathExpr { Segs: [NameSeg named] }, var x] } when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { } fit:
+            case CallExpr { Name: ".inRange", Args: [PathExpr { Segs: [NameSeg named, ..] } line, var x] } when wb.Fits.FirstOrDefault(f => f.Name == named.Name) is { } fit && LineOf(line) is var (whole, key) && whole:
             {
-                string low = FitPart(fit, "xMin"), high = FitPart(fit, "xMax"), number = Expr(x, s);
+                string low = FitPart(fit, "xMin", s, key), high = FitPart(fit, "xMax", s, key), number = Expr(x, s);
                 if (fit.Origin) (low, high) = ($"MIN(0,{low})", $"MAX(0,{high})");
                 if (TimeOf(x, s).Kind is not (Time.Plain or Time.United or Time.Counted)) throw No("what is given the fit is not known to be a number");
                 return $"AND({number}>={low},{number}<={high})";
@@ -1181,10 +1231,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // 検量線.slope: a part of a fit, as Excel's own functions find it.
         else if (wb.Fits.FirstOrDefault(f => f.Name == head) is { } fit)
         {
-            // (`byDevice["A"].slope`: the note said to write a part of it, which is what stands there.)
-            if (fit.By.Count > 0) throw No($"the fit '{fit.Name}' is a line for each value of a column, which Excel's functions do not find");
+            // (`byDevice["A"].slope`: the line of one value of the column the fit is `by`.)
+            if (p.Segs is [_, IndexSeg { Keys: [var which] }, NameSeg ofLine]) return (FitPart(fit, ofLine.Name, s, which), null, null, false);
             if (p.Segs is not [_, NameSeg part]) throw No($"'{head}' is a fit: one of its parts is written in a formula (`{head}.slope`)");
-            return (FitPart(fit, part.Name), null, null, false);
+            return (FitPart(fit, part.Name, s), null, null, false);
         }
         else throw No($"the name '{head}' is not known");
 

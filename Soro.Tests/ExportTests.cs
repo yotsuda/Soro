@@ -573,12 +573,33 @@ public class ExportTests
             "INDEX(LINEST(点[y],点[x],FALSE),1)", "0"], values.Take(6));
         // (3s is a length of time, days in Excel: given the fit as its seconds, as the book takes it.)
         Assert.Matches(@"^\(\(\(\(3/86400\)\*86400\)-INTERCEPT\(点\[y\],点\[x\]\)\)/SLOPE\(点\[y\],点\[x\]\)\)$", values[6]);
-        Assert.Equal(7, values.Count);
+        // (Of the rows a `where` keeps: the points picked by IF, the pair of an x and a y left out together. DESIGN.md §11.513.)
+        Assert.Equal("SLOPE(IF(((点[x]>1)),点[y]),IF(((点[x]>1)),点[x]))", values[7]);
+        Assert.Equal(8, values.Count);
         Assert.Equal("(点[[#This Row],[y]]-(SLOPE(点[y],点[x])*点[[#This Row],[x]]+INTERCEPT(点[y],点[x])))", Formulas(Sheet(parts, "点")).Values.First());
-        Assert.Contains(result.Notes, n => n.Contains("'一部の傾き'") && n.Contains("the rows a `where` keeps"));
         Assert.Contains(result.Notes, n => n.Contains("'線そのもの'"));
         // (The fit as words, where it is a value of its own.)
         Assert.Contains("y = 1.9 s/m × x + 0 s (r = 0.9812, n = 4)", Sheet(parts, "values").Descendants(Main + "t").Select(t => t.Value));
+    }
+
+    // The line of one value of a `by` column, and a fit past empty cells: the points picked by IF, the errors without
+    // LINEST, which takes no such thing; weighted, the numbers (DESIGN.md §11.513; against Excel: tools/Check-Xlsx.ps1).
+    [Fact]
+    public void A_fit_by_a_column_and_past_empty_cells_is_written_as_formulas()
+    {
+        const string Book = "table m\n  key id\n  col x\n  col y\n  col dev\n  col w\n  col est = byDev[dev].at(x)\n"
+            + "  - 1, 1, 2.1, a, 1\n  - 2, 2, 3.9, a, 2\n  - 3, 3, 6.2, a, 1\n  - 4, 4, 7.8, b, 1\n  - 5, 5, 10.1, b, 2\n  - 6, , 12.2, b, 1\n  - 7, 7, 14.1, b, 1\n\n"
+            + "fit byDev from m\n  y y\n  x x\n  by dev\n\nfit all from m\n  y y\n  x x\n\nfit heavy from m\n  y y\n  x x\n  weight w\n\n"
+            + "value a = byDev[\"a\"].slope\nvalue left = all.skipped\nvalue error = all.slopeError\nvalue weighed = heavy.slope\n";
+        var (result, parts) = ExportBook(Book);
+        var values = Formulas(Sheet(parts, "values")).Values.ToList();
+        Assert.Equal([
+            "SLOPE(IF((m[dev]=\"a\")*(m[x]<>\"\"),m[y]),IF((m[dev]=\"a\")*(m[x]<>\"\"),m[x]))",
+            "(ROWS(m[x])-SUMPRODUCT((m[x]<>\"\")*1))",
+            "IFERROR(STEYX(IF((m[x]<>\"\"),m[y]),IF((m[x]<>\"\"),m[x]))/SQRT(DEVSQ(IF((m[x]<>\"\"),m[x]))),\"\")"], values);
+        Assert.Contains(Formulas(Sheet(parts, "m")).Values, f => f.Contains("SLOPE(IF((m[dev]=m[[#This Row],[dev]])*(m[x]<>\"\"),m[y])"));
+        Assert.Contains(result.Notes, n => n.Contains("'weighed'") && n.Contains("rows weighted"));
+        Assert.DoesNotContain(result.Notes, n => n.Contains("byDev") || n.Contains("'all'"));
     }
 
     // An empty cell is no 0 in Soro (SR301), and is in Excel: a formula the book could not calculate is calculated

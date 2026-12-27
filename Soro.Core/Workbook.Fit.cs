@@ -32,7 +32,9 @@ public sealed record Fit(string Name, Statement At, string Source, string Y, str
     internal Dictionary<string, int> Places { get; init; } = [];
     public string? Note { get; init; }
     /// <summary>Of only the rows a where keeps.</summary>
-    public bool Narrowed { get; init; }
+    public bool Narrowed => Where != null;
+    /// <summary>The condition of its `where`, for what writes the fit elsewhere as a formula of its own (a workbook's).</summary>
+    public Formula? Where { get; init; }
 
     public Unit SlopeUnit => YUnit.Divide(XUnit);
 
@@ -338,7 +340,7 @@ public sealed partial class Workbook
     // What a fit comes to, made now: every row of its table gone through once.
     Fit MakeFit(FitDecl d)
     {
-        var none = new Fit(d.Name, d.At, d.Source, d.Y?.Text ?? "", d.X?.Text ?? "", d.Origin, d.Weight != null, Unit.None, Unit.None, d.By, [], null) { Note = d.Note, Narrowed = d.Where != null };
+        var none = new Fit(d.Name, d.At, d.Source, d.Y?.Text ?? "", d.X?.Text ?? "", d.Origin, d.Weight != null, Unit.None, Unit.None, d.By, [], null) { Note = d.Note, Where = d.Where };
         Fit Failed(string code, string message, string? table = null)
         {
             Error(code, $"fit '{d.Name}': {message}", d.At, table);

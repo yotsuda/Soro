@@ -23,12 +23,16 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[Excel]` **A fit of some of the rows is formulas in the workbook too** (DESIGN §11.513): the parts of a `fit` under
+  a `where`, of the line of one value of a `by` column (`byDevice["A"].slope`, and `byDevice[device].at(x)` on a row)
+  and of a table with an empty x or y were written as their numbers; they are `SLOPE(IF(…),IF(…))`, `INTERCEPT`,
+  `CORREL`, `RSQ` now, the points picked by a condition, and the errors `STEYX` over the spread of x (`LINEST` takes no
+  such thing). Held against Excel itself. A weighted fit, and one of formulas, are numbers as before.
 - `[Excel]` **`percentile` is a formula in the workbook** (DESIGN §11.512): `percentile(took, 95%)` was written as its
   value ("'percentile' has no formula here"), alone among the aggregates that pick a value. It is Excel's `PERCENTILE`
   now, what it is of picked as `MEDIAN`'s rows are (`where`, `same`, a pivot's row and cell), and the part of a hundred
   may be a formula of the row (`this.share`). Found holding `rank`, `cumsum`, `percentile`, `countDistinct` under a
-  condition and the parts of a `fit` against Excel itself, which agree wherever the book has an answer. The note of a
-  part of a fit `by` a column (`byDevice["A"].slope`) says why it is a value, where it said to write a part of it.
+  condition and the parts of a `fit` against Excel itself, which agree wherever the book has an answer.
 - `[Excel]` **The least and the most of texts, and of no number at all, are the book's in the workbook too** (DESIGN §11.511):
   `min(t.word)` of a column of texts was written `MIN(t[word])`, which is 0 in Excel where the book says the first in
   their order (`max` the same, in a pivot too, and `min(a, b)` across a row of texts was an empty cell there): they are

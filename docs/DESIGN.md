@@ -16894,11 +16894,39 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 - 割合の式は、集計の中の式として読む（`Scope` は集計の内側: 尋ねる行の列は `this.share`。本の読み方と同じ）。
 - 時間の長さの列は、`median` と同じに長さとして見せる（`TimeOf` に 1 行）。本は ticks に切り捨て、Excel は日の小数: 突き合わせの幅の中で一致した。
 - 本が誤りと言うセル（日付・文字の列の `percentile` は SR303）は、ほかの集計と同じに式で書き、注が「Excel calculates it anyway」と言う（§11.207）。
-- `fit` の `by` の線の部分（`byDev["a"].slope`）は前から値。その注が「'byDev' is a fit: one of its parts is written in a formula (`byDev.slope`)」と、書いてあるとおりのことを勧めていた → 「the fit 'byDev' is a line for each value of a column, which Excel's functions do not find」。
+- `fit` の `by` の線の部分（`byDev["a"].slope`）は前から値。その注が「'byDev' is a fit: one of its parts is written in a formula (`byDev.slope`)」と、書いてあるとおりのことを勧めていた → 「the fit 'byDev' is a line for each value of a column, which Excel's functions do not find」。（その後、§11.513 で式にした。）
 
-**式にしていないもの（今のまま、注が言う）**: `cumsum`・`prev`・`next`・`last N`（行の順）、文字で並べる `rank`、`fit` の `where`・`weight`・`by`・空のセル・式の x と y、`xAtError`、式の `countDistinct`（`countDistinct(t.day.month)`）。
+**式にしていないもの（今のまま、注が言う）**: `cumsum`・`prev`・`next`・`last N`（行の順）、文字で並べる `rank`、`fit` の `where`・`weight`・`by`・空のセル・式の x と y、`xAtError`、式の `countDistinct`（`countDistinct(t.day.month)`）。このうち `fit` の `where`・`by`・空のセルは、§11.513 で式にした。
 
 **答えが変わる本**: 無い（本の答えは同じ。Excel のブックの `percentile` のセルが値から式になる）。
 
 **検査**: `ExportTests.A_percentile_is_written_as_a_formula`。実物の Excel: スクラッチの本 2 冊（`win`: 159 個の式で、食い違う 1 つは本が SR303 の日付の `percentile`。`pct`: 33 個で、食い違う 5 つは本が SR303 の文字の `percentile`）と見本 25 冊（全部一致・修復なし）。
+
+### 11.513 `where`・`by`・空のセルのある `fit` も Excel の式で書く（2026-12-27）
+
+§11.512 が「式にしていないもの」に置いた `fit` の `where`・`by`・空のセルを、同じ日に式にした。§11.188 は「Excel の関数は条件も空のセルも取らない」と置いて値で書いていたが、実物の Excel 16 で確かめると、**`SLOPE`・`INTERCEPT`・`CORREL`・`RSQ`・`STEYX`・`DEVSQ`・`FORECAST` は、配列の中の数でない対（`IF(条件, 列)` の FALSE）を対ごと落とす**。取らないのは `LINEST` だけ（`#VALUE!`）。検量線を装置ごとに引く（`by device`）、外れ値を `where` で除く、測り損ねた行が空、はどれも計測の本のふつうの形で、そのたびに傾きが値になっていた。
+
+| fit | 前 | 今 |
+|---|---|---|
+| どの行も点（`where`・`by` なし、空のセルなし） | `SLOPE(y,x)`、誤差は `LINEST` | 同じ（変えていない） |
+| `where 条件` | 値と注 | `SLOPE(IF(条件,y),IF(条件,x))`（配列の式） |
+| `by 列` の 1 本: `byDev["a"].slope`、行の上の `byDev[dev].at(x)` | 値と注 | 条件 `(m[dev]="a")`、`(m[dev]=m[[#This Row],[dev]])`（`same` と同じ比べ方: `Same`） |
+| x か y に空のセル | 値と注 | 条件 `(x<>"")*(y<>"")`（空のある列だけ） |
+| 重みつき（`weight`）、式の x・y、時刻・時間の長さ、`by` が 2 列以上、`xAtError` | 値と注 | 同じ（値と注） |
+
+点を選ぶ形のときの各部分（`P` は条件の積、`py = IF(P,y)`、`px = IF(P,x)`）:
+
+- `slope`・`intercept`・`r`・`r2`: `SLOPE(py,px)`・`INTERCEPT`・`CORREL`・`RSQ`。`n` は `SUMPRODUCT(P*1)`、`xMin`・`xMax` は `MIN(px)`・`MAX(px)`。
+- `skipped`: 空のセルの条件を除いた行の数 − 点の数（`where`・`by` が無ければ `ROWS(x)` から）。
+- `slopeError`: `STEYX(py,px)/SQRT(DEVSQ(px))`、`interceptError`: `STEYX(py,px)*SQRT(SUMSQ(px)/(COUNT(px)*DEVSQ(px)))`。`LINEST` が返す数と同じ式で、`LINEST` を使わない。点が 2 つ（残る行が無い）なら本は空で、Excel は 0 で割る: `IFERROR(…,"")`。
+- 原点を通る線: `slope` は `SUM(IF(P,x*y))/SUM(IF(P,x*x))`、`slopeError` は残りの y² を残る行（点 − 1）と x² の和で割った根。`intercept`・`interceptError` は 0。
+- `.at(X)`・`.xAt(Y)`・`.inRange(X)` は、これらの `slope`・`intercept`・`xMin`・`xMax` から前と同じに組む。
+
+作り: `ExcelFormula.FitPart(fit, part, s, key)` の 1 か所。`Fit` に `where` の式（`Fit.Where`。`Narrowed` はそこから）を持たせた: 書き出しが条件を Excel の式に読むため。`by` の線の鍵は、パス `byDev["a"].slope` の `IndexSeg` と、呼び出し `byDev[dev].at(x)` の最初の引数から取る（`LineOf`）。全部の行を 1 度に尋ねる形（`s.Array`）の `by` の線は値（`same` と同じ断り）。
+
+**本が誤りのセル**（x が空の行の `byDev[dev].at(x)` は SR301）は、ほかと同じに Excel が計算し、注が言う（§11.207）。`by` の値に線が無いとき（1 行だけ: SR308）も同じ。
+
+**答えが変わる本**: 無い（本の答えは同じ。Excel のブックの fit のセルが値から式になる）。手引き `write:measure` の「To Excel」の 2 行を直した。
+
+**検査**: `ExportTests.A_fit_by_a_column_and_past_empty_cells_is_written_as_formulas`、`A_fit_is_written_as_the_functions_of_Excel_that_find_it` の `where` の期待。実物の Excel: スクラッチの本 `fit`（`where`・`by`（文字と数の鍵）・`by` と `where`・原点と `where`・空の x と y、107 個の式: 食い違う 5 つは本が SR301 の行）、`win`（175 個: 食い違う 1 つは §11.512 の日付の `percentile`）、見本 25 冊（全部一致・修復なし）。
 
