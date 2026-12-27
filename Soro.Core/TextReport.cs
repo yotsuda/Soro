@@ -123,6 +123,8 @@ public static partial class TextReport
             // gave five rows each of every column. Its rows are asked by its name. Soro-Lab r103, DESIGN.md §11.395.)
             // (What a subset is, as its `note` says: where the subset is said, as a solve's is. DESIGN.md §11.506.)
             if (t.Decl.Subset && t.Decl.Note is { } what) rest.AppendLine($"  ({what})");
+            // (A pair of `gap … over usual` with no row: what the measure is here. DESIGN.md §11.520.)
+            if (listed.Count == 0 && wb.NoneOverUsual(t) is { } none) rest.AppendLine($"  ({none})");
             if (t.Decl.Subset && mostOfFiles != null)
             {
                 Texts(rest, wb, t.Decl.Texts);

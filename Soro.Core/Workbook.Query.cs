@@ -169,6 +169,8 @@ public sealed partial class Workbook
         foreach (var empty in EmptyKeysBy(q)) answer = $"({empty})\n{answer}";
         // (`gap usual` of rows too few to have a usual time: SR316, DESIGN.md §11.408.)
         foreach (var few in FewToBeUsualBy(text)) answer = $"({few})\n{answer}";
+        // (A pair of `gap … over usual` with no row: what the measure is here. DESIGN.md §11.520.)
+        foreach (var noGap in NoneOverUsualBy(text)) answer = $"({noGap})\n{answer}";
         // (A pair `by K` whose rows count its source by the time alone: SR318, DESIGN.md §11.415.)
         foreach (var every in OfEveryKeyBy(q)) answer = $"({every})\n{answer}";
         // (`same K` asked by a row of a pair that is of more than one K: SR326, DESIGN.md §11.434.)

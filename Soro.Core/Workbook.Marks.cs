@@ -936,7 +936,11 @@ public sealed partial class Workbook
         {
             // (A named mark marks its row, or it is said why it marks nothing. DESIGN.md §11.115.)
             if (_values.TryGetValue(name, out var slot) && ReadValue(slot) is EmptyValue)
-                Say(new Diagnostic("SR254", Severity.Warning, $"'{name}' finds no row: {(word == "mark" ? "the mark marks nothing" : $"what is read of it (`{name}.at`) is empty, and no row is after it or before it")}", 0), at);
+            {
+                // (Of a pair of `gap … over usual` that keeps no row: why it has none. DESIGN.md §11.520.)
+                string none = AggregatesIn(slot.Decl.Formula.Root).Select(c => c.Arg is PathExpr { Segs: [NameSeg { Name: var of }, ..] } && FindTable(of) is { } t && NoneOverUsual(t) is { } why ? $". '{of}' has no row: {why}" : null).FirstOrDefault(w => w != null) ?? "";
+                Say(new Diagnostic("SR254", Severity.Warning, $"'{name}' finds no row: {(word == "mark" ? "the mark marks nothing" : $"what is read of it (`{name}.at`) is empty, and no row is after it or before it")}{none}", 0), at);
+            }
             // (A mark with the name of a column, `mark 終了 = last(…)` beside `ジョブ.終了`: each is read where it stands,
             // which the one who reads `after 終了` and `where 終了 is empty` on one page cannot see. Said once, with which
             // is read where. DESIGN.md §11.171.)

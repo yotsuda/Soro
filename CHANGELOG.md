@@ -23,6 +23,15 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A pair of `gap … over usual` that keeps no row says what `usual` came to** (the 135th reading, DESIGN
+  §11.520). Of a check that runs every hour, long was twenty hours: the pair had no row, the mark of its longest was
+  "finds no row" (SR254), and the measure was learnt from an overview asked beside it. With that SR254, on the pair's
+  line among the tables and before the answer of a question that names it: "no time between two rows of 'scheduled'
+  is `over usual`: 1h passes between them as a rule (the median), long is twenty times that, 20h, and the longest is
+  2h, after …log.bak:10094", and the line that says a length, `gap since to until over 90min`. Of rows too few to
+  have a usual time, that. No finding of its own: a pair with no silence is an answer.
+- `[guide]` The first part of logs says a code in hex is compared as a number, unquoted, however it was read (it
+  said so of `{hr:hex}`; `bracket(message, 2) = "0x0"` was written, and refused with the way to write it).
 - `[books]` **A pivot with `top` has the rows `top` leaves** (the 134th reading, DESIGN §11.519). `top` under a
   pivot was how many rows it is listed with, and a formula over the pivot had every group: `count(warnTop)` of a pivot
   shown as 10 rows said 181 in the sentence over it, `sum(warnTop.n)` was of them all, `last(warnTop)` of the tenth,

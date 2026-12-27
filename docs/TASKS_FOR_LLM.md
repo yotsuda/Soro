@@ -113,8 +113,8 @@ pair episodes from connectFailed
 - A row of a `run` is its rows: `count()`, `countDistinct(file)`, `count(where …)` under the pair are of them, and it has no column of one row (`began.message`). `by file`: a row for each run of each file (one outage two files write of is two rows: its line in the answer says how many by time alone), then `same file` is the run's: `first(succeeded after this same file)`; `after this` alone goes over every file.
 - A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")`; a number the lines say,
   in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one); the largest of one id's,
-  `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code read
-  `{hr:hex}` is compared with `0` or a number in hex, `hr != 0`, `hr = 0x80070005`.
+  `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code in hex,
+  `{hr:hex}` or not, compares as a number, unquoted: `hr != 0`, `hr = 0x80070005`.
 - How many times a value changed: `count(logs where changed(version by writer))`, each writer apart (without `by`, two that each say
   their own change it to and fro). `count(byVersion)` of a pivot by version is how many versions there are, not how often it changed. The one now, `last(byVersion).version`, since `last(byVersion).earliest`
   (with `sort earliest` under the pivot): not `byVersion["26.2"]`, a key typed, which stays when the next version comes.

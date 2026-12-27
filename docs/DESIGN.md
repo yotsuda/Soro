@@ -17123,3 +17123,34 @@ Soro-Lab `trials/r134_20261227`（`C:\Windows\INF` の `setupapi.*.log`、9 フ�
 
 **検査**: `OneHundredThirtyFourthTimeTests` 8 件。`top` のあるピボットを、同じ行を持つ「全部の組のピボットから作る表（`sort`・`top`）」と並べ、45 の式と所見の全部が同じ答えになることを見る（外から読む所を足したら、この一覧に足す）。`top`・`sort`・行を変えた版が開き直した本と同じ（増分）。自分の列は全部の組、SR227 と切れたセル、頭の行の `where`・`sort`、節の番号。古い意味を見ていた 2 件（`EighteenthTimeTests`・`SourcesTests`）は新しい意味に書き直した。実物の Excel（`Check-Xlsx`、試しの本）: 14 式が一致、`share` と `rank` は値で書くと注が言う。
 
+
+### 11.520 135 回目の試用: 行の無い `gap … over usual` の対は、`usual` がいくらだったかを言う（2026-12-28）
+
+Soro-Lab `trials/r135_20261227`（`C:\ProgramData\Microsoft\EdgeUpdate\Log` の `MicrosoftEdgeUpdate.log`・`.log.bak`、44,843 行。§11.519 までの MCP サーバーの最初の回）。断りは 2 回（どちらも書き込まれたうえでの警告）、手引きの読み直しは 0 回、8 つの答えは Soro を使わない数え方（pwsh で行を直接）と全部一致。黙って違う答えは無い。主張 13 件が ✓、所見 0 で終わっている。§11.519 の「見るもの」（`top` のピボットを数える式、`from` の行の `where`）は、この回の本に出てこない。`others` は 3 か所にあり、並べた種類は重ならず、SR329 は出ていない（出る場面でない）。
+
+**1. `gap … over usual` の対が 0 行、印は「finds no row」だけ（直した）**
+
+- 起きたこと: 1 時間ごとの定時の確認の行（1,234 行）に `pair schedGaps from scheduled` `gap since to until over usual`、`mark longestSched = largest(schedGaps, length)`。返ったのは SR254「'longestSched' finds no row: the mark marks nothing」と、`count(schedGaps) = 1` の ✗ (0)。なぜ 0 行かは、たまたま並べて尋ねた `scheduled overview` の「A silence: twenty times that」から分かった（普段 1h の 20 倍 = 20h。抜けた 1 回の間は 2h）。`over 70min` に書き直して通っている。
+- 訳: `over usual` の物差し（普段の間隔の中央値の 20 倍、1 分以上、20 行以上）は本に書かれない数で、対が行を持つときは行が物差しを見せるが、0 行のときは何も見せない。
+- 直し: **行の無い `over usual` の対は、物差しがここでいくらだったかを言う**（`Workbook.NoneOverUsual`）。普段の間隔、その 20 倍（1 分に届かなければ 1 分）、いちばん長い間とその前の行の場所、長さを書く行。言う所は 3 つ: (a) その対から行を選ぶ印・値の SR254 の後ろ、(b) 答えの表の一覧の対の行の下、(c) 対を名指す問いの答えの前。
+- 文（実物）: 「'longestSched' finds no row: the mark marks nothing. 'schedGaps' has no row: no time between two rows of 'scheduled' is `over usual`: 1h passes between them as a rule (the median), long is twenty times that, 20h, and the longest is 2h, after MicrosoftEdgeUpdate.log.bak:10094. Where less than that is long, a length says so: `gap since to until over 90min` (or a value of the book, `value limit = 90min` and `over limit`, which a page can quote)」。
+- 勧める長さは、普段といちばん長い間の真ん中（1 つの単位で: `90min`）。いちばん長い間が普段の 1.5 倍に満たなければ「None stands out」と言い、長さは当てない（`over 10min` を形として見せる）。`by` のある対は、いちばん長い間の書き手の普段を言う（「the median, of the w of the longest」）。行が少なすぎて普段が無いとき（20 行未満、`by` ならどの組も 20 行未満）は、そう言う（SR316 が `runs(… gap usual)` に言うことの、対の版）。
+- **所見にはしなかった**: 「途切れが無い」は答えで、そう書いた本に、消せない所見が付く（消すには長さを書くしかなくなる）。行の無い対に出会う所でだけ言う。
+- 作り: 対が元の表に足した間の列（`schedGaps_since_gap`）を、式で尋ねる（`largest(scheduled, …)`・`median(…)`）。SR316 と同じに、読んだものと一緒に単位として持つ（`Made`、`LeafKey("none over usual", …)`）: 熱い道には触らない。`where` のある対は、全部の行の対（`PairWritten`）が 0 行のときだけ。
+- `over usual` の 20 倍そのものは変えていない: overview の「silence」、`runs(… gap usual)` と 1 つの物差し。
+
+**2. `bracket(message, 2) = "0x0"`（文で直せた。手引きの 1 文を直した）**
+
+- 返った文に書く形がそのまま出て（`bracket(message, 2) = 0x0`）、1 巡で直っている。引用符つきを読まないのは §11.398 のまま（桁の書き方が違えば黙って外れる 2 つ目の書き方）。r134 の `code = "0x00000103"` に続き 2 回目。
+- 手引き `tasks:logs` の 1 文は `{hr:hex}` で読んだ列のことだけを言っていた。「A code in hex, `{hr:hex}` or not, compares as a number, unquoted: `hr != 0`, `hr = 0x80070005`」に（上限 15,000 字のため、同じ文の中で言い直した。いま 14,998 字）。
+
+**直さなかったもの**
+
+- SR268（地の文の 10・70・50）、SR283・SR287（同じ式の 2 度書き）: 返った文のとおりに名前を付けて直っている。
+- 「50 分以内の 52 回はどれも別の日」の ✗ (48): 読み手の読みの誤りを検算がその場で知らせた（黙っていない）。`by date having n > 1` の問いで 4 日を見つけ、自分の更新の直後の 7 回と日に 1 度の 45 回に分けている。
+- 符号の意味（0x80070002、InstallerResult 4、`/svc`）: Soro の外の知識。4 は前後の行（`around`）で確かめられている。
+
+**集めるだけにしたもの**: 「起きたことを集める」形は r130〜r135 の 6 回分。この回の種類（`others` が 3 か所、入れ子も）は重ならなかった。
+
+**検査**: `OneHundredThirtyFifthTimeTests` 4 件（1 時間ごとの 30 行と 2h の間が 1 つ: SR254 の文・問いの前・表の一覧の 3 か所、言われた `over 90min` で 1 行になり何も言わない。少なすぎる行、`by`、どれも同じ間、行のある対と長さを書いた対には言わない）。
+
