@@ -627,11 +627,16 @@ public sealed partial class Workbook
         // touched is checked again.
         // (A name it reads that nothing is called by: undecided, of every row and of a table of none. A check of a table
         // without rows held, and one at the margin whose count went over no row. See WrongName.)
+        // (Of a pivot, the rows it has: a check under one with `top 10` was said not to hold for a row the pivot does not
+        // list, and for a combination no row stands behind. Had; DESIGN.md §11.519.)
+        var had = t is { Segments.Count: 0, Decl.IsPivot: true } ? Had(t) : null;
+        if (had != null) rows = had.Count;
         var unknown = WrongName(check.Formula.Root, RowCtx(t, 0, check.Formula, null));
         if (unknown != null) (error, notEvaluated) = (unknown, Math.Max(rows, 1));
         var parts = unknown != null ? []
             : t is { Segments.Count: > 0 }
             ? t.Segments.Select(s => (First: s.FirstRow, Of: OfChunk(t, s, ("check", check), () => CheckRows(check, t, s.FirstRow, s.Cells.Rows.Length))))
+            : had != null ? [.. had.Select(r => (First: r, Of: CheckRows(check, t, r, 1)))]
             : [(First: 0, Of: CheckRows(check, t, 0, rows))];
         foreach (var (first, of) in parts)
         {

@@ -401,7 +401,7 @@ public sealed partial class Workbook
         }
 
         Unit? wUnit = null;
-        var rows = Solid(t);
+        var rows = Had(t);
         int count = rows?.Count ?? t.RowCount;
         for (int i = 0; i < count; i++)
         {

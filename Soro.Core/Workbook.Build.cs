@@ -1022,7 +1022,8 @@ public sealed partial class Workbook
         var rows = groups.Sets.Length >= 2 ? [.. Enumerable.Range(0, t.RowCount).Where(r => groups.Rows(r).Count > 0)] : Enumerable.Range(0, t.RowCount).ToList();
         if (!Ordered(t)) return rows;
         // `sort` and `top` under a pivot: the order its rows are listed in, and how many. (A formula over the pivot has
-        // every row: `sum(pivot.n)` is of all of them. The total row is of those listed, as in a filtered preview.)
+        // those rows too, `sum(pivot.n)` is of what `top` leaves: Had, DESIGN.md §11.519. The total row is of those
+        // listed, as in a filtered preview.)
         var keys = new List<(Column, bool)>();
         foreach (var (name, descending) in SortOf(t)) if (t.Find(name) is { } c) keys.Add((c, descending));
         var order = Sorted(t, rows, keys);
@@ -1745,8 +1746,10 @@ public sealed partial class Workbook
     int[][] Joined(TableData t, List<TableData> tables, List<(JoinDecl Join, TableData? Right, List<(List<(int Slot, Column Column)> Left, Column Right, bool Same)> On, bool Bad)> joins)
     {
         foreach (var table in tables) Note(table.Rows);
+        // (Of a pivot, the rows it has: not a combination no row stands behind, nor what its `top` leaves out. Had.)
+        IReadOnlyList<int> RowsOf(TableData table) => Had(table) ?? new RowRange(table.RowCount);
         var rows = new List<int[]>(tables[0].RowCount);
-        for (int r = 0; r < tables[0].RowCount; r++) rows.Add([r]);
+        foreach (int r in RowsOf(tables[0])) rows.Add([r]);
 
         Value Cell(int[] row, List<(int Slot, Column Column)> parts)
         {
@@ -1777,15 +1780,16 @@ public sealed partial class Workbook
                 continue;
             }
             var index = new Dictionary<string, List<int>>();
+            var its = RowsOf(right);
             if (!bad && on.Count > 0)
-                for (int r = 0; r < right.RowCount; r++)
+                foreach (int r in its)
                 {
                     int row = r;
                     if (Key(on.Select(o => Read(right, row, o.Right)), this) is not { } key) continue;
                     if (!index.TryGetValue(key, out var list)) index[key] = list = [];
                     list.Add(r);
                 }
-            var every = !bad && on.Count == 0 ? Enumerable.Range(0, right.RowCount).ToList() : null;
+            var every = !bad && on.Count == 0 ? its.ToList() : null;
 
             var joined = new List<int[]>(rows.Count);
             var taken = new bool[right.RowCount];
@@ -1816,7 +1820,7 @@ public sealed partial class Workbook
                 else if (j.Kind != "inner") joined.Add([.. row, -1]);
             }
             if (j.Kind is "full" or "compare" && !tooMany && !bad)
-                for (int r = 0; r < right.RowCount; r++)
+                foreach (int r in its)
                     if (!taken[r]) { var alone = new int[slot + 1]; Array.Fill(alone, -1); alone[slot] = r; joined.Add(alone); }
             if (tooMany)
             {
@@ -2052,7 +2056,8 @@ public sealed partial class Workbook
             // (Of a pivot that says an order, in that order, as a table with a `sort` is taken from: DESIGN.md §11.406.)
             var chosen = Chosen(t, among, where, sort, Sorts(source) ? Standing(source) : null);
             // (Not the combinations of a pivot no row stands behind: no rows of it, anywhere it is read by its rows.)
-            if (Solid(source) is { } solid) { var has = solid.ToHashSet(); chosen = [.. chosen.Where(has.Contains)]; }
+            // (Nor those a `top` under it leaves out: Had.)
+            if (Had(source) is { } solid) { var has = solid.ToHashSet(); chosen = [.. chosen.Where(has.Contains)]; }
             // (`around` under the table: of those, the rows about the moments, in the order they have.)
             if (t.Decl.Around is var (said, at))
             {
@@ -3352,6 +3357,8 @@ public sealed partial class Workbook
                 if (KeysOf(target).Count != 1 && target.InRing) return new ErrorValue("SR215", $"'{target.Name}' is not made: it is made from a table that is made from it (said at its line)");
                 if (KeysOf(target).Count != 1) return new ErrorValue("SR211", $"'{target.Name}' needs exactly one key column to be the type of '{c.Name}'");
                 int row = FindRow(target, raw);
+                if (row >= 0 && !IsHad(target, row))
+                    return new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}', which has the first {target.Decl.Top} of its rows (`top {target.Decl.Top}` under it)");
                 return row >= 0 ? new RowValue(target.Name, row) : new ErrorValue("SR310", $"'{raw}' is not in '{target.Name}' (key '{target.Keys[0].Name}')");
             }
             default:

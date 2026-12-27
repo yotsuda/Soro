@@ -47,7 +47,7 @@ public sealed partial class Workbook
             else source = RowsTableOf(c, ctx);
             if (source is not { Built: true }) return null;
             Note(source.Rows);
-            rows = Solid(source) ?? new AllRows(source.RowCount);
+            rows = Had(source) ?? new AllRows(source.RowCount);
             if (KeptWhere(call, ctx, source, ref rows, listed: true) != null) return null;
         }
         // (The most or the least of them: the rows that hold it come first, and how many they are is told. The number is

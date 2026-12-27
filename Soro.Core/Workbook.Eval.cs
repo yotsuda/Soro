@@ -879,6 +879,10 @@ public sealed partial class Workbook
                     // number was said back in tens, 2147500037. Soro-Lab r106, DESIGN.md §11.398.)
                     if (row < 0 && index.Keys.Any(k => InHex(k, ctx))) return CodeAsKey(table, index.Keys, ctx);
                     if (row < 0) return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}' (key: {string.Join(", ", table.Keys.Select(k => k.Name))})");
+                    // (A row the pivot's `top` leaves out is none of its rows, here as where they are counted; in a
+                    // column of the pivot itself, any of its groups. DESIGN.md §11.519.)
+                    if (!InOwnColumn(table, ctx) && !IsHad(table, row))
+                        return Err("SR310", $"'{string.Join(", ", parts)}' is not in '{head}', which has the first {table.Decl.Top} of its rows (`top {table.Decl.Top}` under it): of every group, a pivot without `top`");
                     v = new RowValue(table.Name, row);
                 }
             }
@@ -6621,7 +6625,8 @@ public sealed partial class Workbook
         // `count(稼働)` said 12 of a pivot shown as 7 rows, and `all(稼働 where …, any(全体 before 開始))` was false
         // for the five that began at no time. DESIGN.md §11.171.)
         bool entire = false;
-        if (source != null) { rows = Solid(source) ?? new AllRows(source.RowCount); entire = true; ctx = ctx.Amid(among = null); }
+        // (Named in a column of its own, `sum(P.n)` under P, it is the pivot as its columns see it: every group. Had.)
+        if (source != null) { rows = (InOwnColumn(source, ctx) ? Solid(source) : Had(source)) ?? new AllRows(source.RowCount); entire = true; ctx = ctx.Amid(among = null); }
         else if (!window && ctx.Pivot != null) { source = ctx.Table!.Source!; pivot = ctx.Pivot; rows = []; }
         else if (!window && ctx.Group is { } asked) { source = asked.Source; rows = asked.Rows; ctx = ctx.Amid(asked); }
         // (On a row of a pair of runs: the rows of its run, as the rows behind a row of a pivot. DESIGN.md §11.435.)
@@ -6739,9 +6744,30 @@ public sealed partial class Workbook
     }
 
     // Of a pivot by two columns or more that has combinations no row of its source stands behind: the others, the rows
-    // it is listed with, in the pivot's own order (its `sort` is the order it is made in; `top` says how much of it is listed). Null of
+    // it is listed with, in the pivot's own order (its `sort` is the order it is made in; what its `top` leaves of them: Had). Null of
     // any other table: every row.
-    public IReadOnlyList<int>? SolidRows(TableData t) => Solid(t);
+    public IReadOnlyList<int>? SolidRows(TableData t) => Had(t);
+
+    // The rows a pivot has, for what reads it from outside (a formula that names it, a table, a pivot or a fit made
+    // from it, a sheet written of it): those `Solid` gives, and of a pivot that says `top` the first so many in its
+    // order, as it is listed. Null: every row. `top` was only how many rows a pivot is listed with: `count(warnTop)` of
+    // a pivot shown as 10 rows said 181, `sum(warnTop.n)` was of them all, `last(warnTop)` of the tenth, and a table
+    // made from it had the 181, with nothing said. One meaning, as `sort` has since §11.406: the pivot's rows are those
+    // it lists. Its own columns are calculated before any is cut, of all its groups (`col share = n / sum(n)` is the
+    // share of them all, and what the order is by cannot be of the rows the order leaves): they go by `Solid`.
+    // Soro-Lab r134, DESIGN.md §11.519.
+    IReadOnlyList<int>? Had(TableData t) => CutByTop(t) ? Standing(t)!.Had : Solid(t);
+
+    internal static bool CutByTop(TableData t) => t.Decl.IsPivot && t.Decl.Top != null;
+
+    // Whether what is asked is a column of this pivot, one that says `top`, on a row of it: there the pivot is all its
+    // groups, as its columns are calculated before any row is cut. (By the formula, not by the row alone: a question's
+    // `count(P where n >= avg(P.n))` is on a row of P too, and reads P from outside.)
+    static bool InOwnColumn(TableData t, Ctx ctx) => ReferenceEquals(t, ctx.Table) && CutByTop(t) && t.Decl.Cols.Any(c => ReferenceEquals(c.Formula, ctx.Formula));
+
+    // Whether a row of a pivot is one it has: not one its `top` leaves out (a row found by its key, `P["c"]`, a cell of
+    // a column `: P`).
+    bool IsHad(TableData t, int row) => !CutByTop(t) || Standing(t) is not { } standing || standing.Place[row] < Math.Min(t.Decl.Top!.Value, standing.Solid);
 
     IReadOnlyList<int>? Solid(TableData t)
     {
@@ -6761,14 +6787,16 @@ public sealed partial class Workbook
     // what a table or a pivot made from it takes them in. `sort` was only how the pivot is shown: `cumsum(n)` beside `sort
     // n desc` added up in the order of the keys, `prev(…)` was of another row than the one above, and `table X from P`
     // was back in the order of the keys, where of a table with a `sort` all three go by it. DESIGN.md §11.406.
-    sealed record PivotOrder(int[] Place, int Solid);
+    // (`Had`: of a pivot that says `top`, the rows it leaves, as they stand in the table; null where it cuts none and
+    // every row has rows behind it.)
+    sealed record PivotOrder(int[] Place, int Solid, IReadOnlyList<int>? Had);
 
     internal static bool Sorts(TableData t) => t.Decl.IsPivot && SortOf(t).Count > 0;
 
     PivotOrder? Standing(TableData t)
     {
         var solid = Solid(t);
-        if (!Sorts(t) && solid == null) return null;
+        if (!Sorts(t) && solid == null && !CutByTop(t)) return null;
         Calc? known;
         lock (_standing) _standing.TryGetValue(t, out known);
         if (known == null)
@@ -6783,7 +6811,9 @@ public sealed partial class Workbook
                 Array.Fill(place, rows.Count);
                 var order = Sorted(t, rows, keys);
                 for (int i = 0; i < order.Length; i++) place[order[i]] = i;
-                return new PivotOrder(place, order.Length);
+                IReadOnlyList<int>? had = solid;
+                if (CutByTop(t) && t.Decl.Top is int top && order.Length > top) had = [.. order.Take(top).Order()];
+                return new PivotOrder(place, order.Length, had);
             });
             lock (_standing) _standing[t] = known;
         }

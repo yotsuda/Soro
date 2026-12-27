@@ -2464,8 +2464,10 @@ public sealed partial class Workbook
     static DateOnly? DayFrom(string written) =>
         DateOnly.TryParseExact(written.Replace('/', '-'), "yyyy-M-d", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) ? day : null;
 
-    // The number of a section of a page at the start of its line, `2. ` of a list or `## 2. ` of a heading.
-    [GeneratedRegex(@"^\s*(?:#+\s*)?(?<n>\d{1,2})[.)]\s")]
+    // The number of a section of a page at the start of its line, `2. ` of a list or `## 2. ` of a heading; of a section
+    // within one, `4.1. `, and in a heading without the full stop, `### 4.1 `. (That one was a number typed, SR268, and
+    // the heading was written without its number. Soro-Lab r134, DESIGN.md §11.519.)
+    [GeneratedRegex(@"^\s*(?:#+\s*)?(?<n>\d{1,2}(?:\.\d{1,2})*)[.)]\s|^\s*#+\s*(?<n>\d{1,2}(?:\.\d{1,2})+)\s")]
     private static partial Regex SectionNumbered();
 
     // The number a text ends with, with its full stop: `… of 2.`.
@@ -2493,7 +2495,8 @@ public sealed partial class Workbook
         foreach (Match run in WrittenTogether().Matches(plain))
         {
             string said = run.Value.TrimEnd('.', ',', ':', '-', '/');
-            if (sections != null && run.Value == said + "." && sections.Contains(said)) continue;
+            // (`2.` of a section, and `4.1` of one within it, with or without the full stop: the two numbers say what it is.)
+            if (sections != null && sections.Contains(said) && (run.Value == said + "." || said.Contains('.'))) continue;
             if (NumberWhole().Match(said) is { Success: true } m && NumberOf(m.Groups["n"].Value) is { } n && n is not (0 or 1) && !(m.Groups["n"].Value is ['0', >= '0' and <= '9', ..])) yield return (run.Index, said, n);
         }
     }

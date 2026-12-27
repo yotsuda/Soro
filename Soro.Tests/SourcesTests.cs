@@ -718,9 +718,10 @@ public class SourcesTests
         // The two with the most units, and the total of those two (as a filtered preview has it).
         Assert.Matches(@"a\s+pen\s+1\s+100\s*\n\s*c\s+pen\s+1\s+50\s*\n\s*total\s+150", report);
         Assert.Contains("byRep: 2 of 2 rows", wb.Query("byRep"));
-        // A formula over the pivot has every row of it that has rows behind it (the 5 that `top` takes 2 of, not the 9
-        // combinations there could be: DESIGN.md §11.171); it is shown flat, not as an outline.
-        Assert.Equal("5", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
+        // A formula over the pivot has the rows `top` leaves, the 2 it is listed with (they were the 5 that have rows
+        // behind them, of the 9 combinations there could be: DESIGN.md §11.171, §11.519); it is shown flat, not as an
+        // outline.
+        Assert.Equal("2", wb.Format(wb.Values.Single(v => v.Name == "all").Value));
         Assert.Null(wb.Levels(wb.FindTable("byRep")!));
         Assert.Equal(2, wb.FindTable("big")!.RowCount);
         // (A table that reads a file keeps its first rows too: DESIGN.md §11.47.)

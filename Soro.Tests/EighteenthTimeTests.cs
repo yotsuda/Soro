@@ -164,9 +164,10 @@ public class EighteenthTimeTests
         Assert.Contains("=> \"Svc\"", Asked(wb, "first(数.writer where n > 2)"));
         Assert.Contains("=> empty", Asked(wb, "first(上.writer where n < 6)"));
         Assert.Contains("=> \"Svc\"", Asked(wb, "last(数.writer sort n)"));
-        // What adds up has every row of it, as before: `top` is how it is listed.
-        Assert.Contains("=> 2", Asked(wb, "count(上)"));
-        Assert.Contains("SR307", Asked(wb, "only(上.writer)"));
+        // What adds up has the rows `top` leaves, as what takes the first of them: one meaning (DESIGN.md §11.519).
+        Assert.Contains("=> 1", Asked(wb, "count(上)"));
+        Assert.Contains("=> \"Svc\"", Asked(wb, "only(上.writer)"));
+        Assert.Contains("SR307", Asked(wb, "only(数.writer)"));
     }
 
     // ---- what a question says ----

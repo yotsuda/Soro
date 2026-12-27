@@ -1309,6 +1309,7 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
     {
         if (s.Array) throw No("rank asked for all rows at once");
         var table = s.Table ?? throw No("'rank' has no table here");
+        if (Workbook.CutByTop(table)) throw No($"a rank among all the groups of '{table.Name}', where its sheet has the rows its `top` leaves");
         var by = table.Find(c.Sort!) ?? throw No($"'{table.Name}' has no column '{Workbook.SortSaid(c.Sort)}' to rank by");
         // (A column typed so; or of a formula, whose type is what its cells came to: each a number, a date, a time or a length.)
         bool ordered = by.Type?.Kind is TypeKind.Int or TypeKind.Number or TypeKind.Percent or TypeKind.Unit or TypeKind.Date or TypeKind.DateTime or TypeKind.TimeSpan
@@ -1370,6 +1371,9 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         // (On a row of a pair of runs: the rows of its run, which the sheet of the pair does not hold. Workbook.RunRows.)
         if (source == null && (s.Table is { RunsOf: not null } || s.Table is { Decl.RowsOfPair: true, Source.RunsOf: not null })) throw No("an aggregate over the rows of a run, which are rows of the table the pair is made from");
         source ??= s.Table ?? throw No($"'{c.Name}' has no table here");
+        // (In a column of a pivot that says `top`, over the pivot itself: of all its groups, as its columns are
+        // calculated, where its sheet has the rows `top` leaves. DESIGN.md §11.519.)
+        if (Workbook.CutByTop(source) && ReferenceEquals(source, s.Table)) throw No($"an aggregate over all the groups of '{source.Name}', where its sheet has the rows its `top` leaves");
 
         var inner = new Scope(source, true, s);
         foreach (var name in c.By)

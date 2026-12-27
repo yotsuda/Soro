@@ -109,7 +109,7 @@ public sealed partial class Workbook
             var what = ("secrets", string.Join(",", raw.Select(c => c.Raw is FieldColumn f ? $"{c.Name}:{f.Field}" : c.Name)));
             foreach (var s in t.Segments)
             {
-                var of = OfChunk(t, s, what, () => SecretsIn(raw, s.FirstRow, s.Cells.Rows.Length));
+                var of = OfChunk(t, s, what, () => SecretsIn(t, raw, s.FirstRow, s.Cells.Rows.Length));
                 if (of.Rows == 0) continue;
                 rows += of.Rows;
                 for (int c = 0; c < each.Length; c++) each[c] += of.Of[c];
@@ -122,7 +122,7 @@ public sealed partial class Workbook
             for (int r = 0; r < t.RowCount; r++)
             {
                 if ((r & 4095) == 0) Alive();
-                if (SecretAt(raw, r, each) is not { } found) continue;
+                if (SecretAt(t, raw, r, each) is not { } found) continue;
                 rows++;
                 kind ??= found;
                 if (first < 0) first = r;
@@ -141,7 +141,7 @@ public sealed partial class Workbook
             Say(new Diagnostic("SR227", Severity.Warning, $"{rows:#,0} rows of '{t.Name}' in {files.Count:#,0} files seem to hold a secret ({kind}, the first at {PlaceName(t, first) ?? LabelShown(t, first)}){within}; they are masked where the table is shown, but they are in the files: tell whoever keeps them. Which rows: `{which}`", 0, t.Name), t.Decl.At);
     }
 
-    ChunkSecrets SecretsIn(List<Column> raw, int from, int count)
+    ChunkSecrets SecretsIn(TableData t, List<Column> raw, int from, int count)
     {
         int rows = 0, first = -1;
         string? kind = null;
@@ -149,7 +149,7 @@ public sealed partial class Workbook
         for (int i = 0; i < count; i++)
         {
             if ((i & 4095) == 0) Alive();
-            if (SecretAt(raw, from + i, each) is not { } found) continue;
+            if (SecretAt(t, raw, from + i, each) is not { } found) continue;
             rows++;
             kind ??= found;
             if (first < 0) first = i;
@@ -159,13 +159,21 @@ public sealed partial class Workbook
 
     // The kind of the first secret a row's text seems to hold, in the first column that holds one; each column that does
     // is counted in `each`.
-    static string? SecretAt(List<Column> raw, int r, int[] each)
+    // (A cell that was cut, whole from its file where what is kept of it holds none, as `secret(COLUMN)` reads it: the
+    // finding said 46 rows in 1 file of a table whose `subset … where secret(message) is not empty` held 47 in 2, the
+    // one more a section whose token stands past what a row keeps. One count, by the one reading. Soro-Lab r134,
+    // DESIGN.md §11.519.)
+    string? SecretAt(TableData t, List<Column> raw, int r, int[] each)
     {
         string? kind = null;
         for (int c = 0; c < raw.Count; c++)
         {
             var text = raw[c].Raw![r];
-            if (text.Length < 16 || !HasSecretWord(text) || SecretIn(text) is not { } found) continue;
+            if (text.Length < 16) continue;
+            string? found = HasSecretWord(text) ? SecretIn(text) : null;
+            if (found == null && IsCut(text) && CutAt(new TextValue(text), t, r) is TextValue && Whole(text) is var whole && !ReferenceEquals(whole, text) && HasSecretWord(whole))
+                found = SecretIn(whole);
+            if (found == null) continue;
             kind ??= found;
             each[c]++;
         }

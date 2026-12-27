@@ -437,7 +437,7 @@ table all from app, "db.csv" as db
 
 **`sort`**: as `where`, by A's columns and B's, or a formula of them (not one over the rows).
 
-**`top`** of a pivot: what is listed and totaled; a formula over the pivot still has all its rows.
+**`top`** of a pivot: the rows it has, to whatever reads it (`count(P)`, `sum(P.n)`, a table from it); its own columns are of all its groups.
 
 **`join`** (SQL's join):
 - `join T on A = B, …`: each row beside every row of T whose B equals its A. `on A`: the column has

@@ -335,6 +335,18 @@ public static partial class BookParser
         return kinds.Count == 0 ? null : kinds.Count == 1 ? kinds[0] : string.Join(", ", kinds.Take(kinds.Count - 1)) + " or " + kinds[^1];
     }
 
+    // `pivot updates from setupapi where title = …`, `table long from quiet where length > 3d`: what a table keeps, its
+    // order and how many are lines under it, as all that is said of a table is. Said with the two lines to write: "write:
+    // pivot NAME from TABLE" and "after `from`, a table by its name or a file in quotes" said nothing of the `where`, and
+    // the second was read as "no table is made from a pair". Soro-Lab r134, DESIGN.md §11.519.
+    static void LineOnHead(string keyword, string rest)
+    {
+        var words = SplitOutside(rest, ' ').Where(w => w.Length > 0).ToList();
+        int at = words.FindIndex(w => w is "where" or "sort" or "top");
+        if (at < 3 || words[1] != "from") return;
+        throw new SyntaxException($"`{words[at]}` is a line of its own under the {keyword}, two spaces in:\n{keyword} {string.Join(' ', words.Take(at))}\n  {string.Join(' ', words.Skip(at))}");
+    }
+
     // What the statements are put together into, one after another, and what cannot be read of them.
     sealed class Reader
     {
@@ -1774,7 +1786,7 @@ public static partial class BookParser
 
                 case "table":
                 {
-                    var head = s.Read("table", () => Head(rest, s));
+                    var head = s.Read("table", () => { LineOnHead("table", rest); return Head(rest, s); });
                     var table = new TableDecl(head.Name, s) { SourceFile = head.SourceFile, SourceTable = head.SourceTable, MayBeAbsent = head.MayBeAbsent };
                     table.Except.AddRange(head.Except);
                     if (head.LinesOf != null) (table.LinesOf, table.Lines) = (head.LinesOf, head.Lines);
@@ -1787,6 +1799,7 @@ public static partial class BookParser
                 case "pivot":
                 {
                     var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    LineOnHead("pivot", rest);
                     if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: pivot NAME from TABLE");
                     var pivot = new TableDecl(RequireName(parts[0]), s) { IsPivot = true, SourceTable = RequireName(parts[2]) };
                     pivot.Shape.Add(s);
@@ -1805,6 +1818,7 @@ public static partial class BookParser
                 case "pair":
                 {
                     var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    LineOnHead("pair", rest);
                     if (parts.Length != 3 || parts[1] != "from") throw new SyntaxException("write: pair NAME from TABLE, and under it `start NAME = CONDITION` (a row that begins), `end NAME = CONDITION` (a row that ends), `by COLUMN` (what joins the two)");
                     var pair = new TableDecl(RequireName(parts[0]), s) { IsPair = true, SourceTable = RequireName(parts[2]) };
                     pair.Shape.Add(s);

@@ -23,6 +23,25 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A pivot with `top` has the rows `top` leaves** (the 134th reading, DESIGN §11.519). `top` under a
+  pivot was how many rows it is listed with, and a formula over the pivot had every group: `count(warnTop)` of a pivot
+  shown as 10 rows said 181 in the sentence over it, `sum(warnTop.n)` was of them all, `last(warnTop)` of the tenth,
+  and a table made from it had the 181. One meaning, as `sort` has: whatever reads the pivot from outside (a formula
+  that names it, a row by its key, a table, a pivot, a subset, a join, a compare or a fit made from it, a check under
+  it, its sheet in a workbook) reads the rows `top` leaves; a row it leaves out, asked for by its key, is said so.
+  The pivot's own columns are calculated before any row is cut, of all its groups (`col share = n / sum(P.n)` is the
+  share of them all). **Answers that change, where nothing was said**: every formula over a pivot with `top` that
+  counted or added up its rows, a table or a pivot made from one, a join to one; a check under one no longer speaks
+  of rows the pivot does not list, nor, under a pivot by two columns, of a combination no row stands behind.
+- `[books]` **The finding of secrets counts what `secret(…)` finds** (SR227, the same reading): it looked at each
+  cell as a row keeps it, and a section of a log whose token stands past the 500 characters kept was not counted, 46
+  rows in 1 file beside a `subset … where secret(message) is not empty` of 47 in 2. A cell that was cut is read whole
+  from its file where what is kept of it holds none.
+- `[books]` **`where` on the line of a table is told where it goes** (the same reading): `pivot updates from setupapi
+  where title = …` was "write: pivot NAME from TABLE", and `table long from quiet where length > 3d` "after `from`, a
+  table by its name or a file in quotes", read as "no table is made from a pair". Both, and `sort` and `top` so
+  written, of a table, a pivot and a pair, are told the two lines to write. And the number of a section within a
+  section of a page, `### 4.1 …`, is no number typed (SR268), nor is `4.1` said again in the words.
 - `[books]` **A log its writer holds open is read to the length it has** (the 132nd reading, DESIGN §11.517). On
   Windows a folder lists a file with the size and the time it had when it was last closed: a log a running program
   writes was listed hours short, one written anew since the program started with no length. A table read such a file
