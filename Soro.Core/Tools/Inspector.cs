@@ -437,17 +437,23 @@ public static partial class Inspector
     // The first rows of a CSV file, read as the grid and a book read it (its encoding and its sign between fields found;
     // blank lines left out), and how many rows it has in all. (Read whole as UTF-8 and split at commas, a file of
     // Shift_JIS came out garbled and one of tabs as one column, and a large one was held all in memory.)
-    static (List<string[]> Rows, int Total) Sample(string path)
+    // Starts: the line of that file (from 0) each of the rows starts on (a cell of several lines takes lines, and a blank
+    // line is no row: counted as `line + 2` of the row, a line said was not the one the book names).
+    static (List<string[]> Rows, List<int> Starts, int Total) Sample(string path)
     {
         var file = CsvFile.Open(path);
         var rows = new List<string[]>();
-        int total = 0;
+        var starts = new List<int>();
+        int total = 0, line = 0;
         if (file.RecordCount > 0)
             foreach (var record in CsvTree.Parse(file.Text(0, Math.Min(file.RecordCount, SampleRows + 1)), file.Delimiter).From(0))
-                if (!record.IsBlank) rows.Add([.. Enumerable.Range(0, record.FieldCount).Select(record.Field)]);
+            {
+                if (!record.IsBlank) { rows.Add([.. Enumerable.Range(0, record.FieldCount).Select(record.Field)]); starts.Add(line); }
+                line += record.Newlines;
+            }
         // (The rows after the header in all: blank records are few, and counted only among those read.)
         total = Math.Max(file.RecordCount - 1 - (Math.Min(file.RecordCount, SampleRows + 1) - rows.Count), 0);
-        return (rows, total);
+        return (rows, starts, total);
     }
 
     /// <summary>The most files of a pattern that are each looked at, to tell whether they are read alike: the largest.</summary>
@@ -641,8 +647,8 @@ public static partial class Inspector
             var range = laid?.Suggested;
             var csv = range != null ? Sheets.Csv(sheet.FullName, Sheets.ReadRange(range)!) : sheet.FullName;
             var said = Describe(csv).Replace(csv, name).Replace(csv.Replace('\\', '/'), name).Replace(Path.GetFileName(csv), name);
-            // (The lines the description counts are those of the CSV made of the sheet, not its rows: a book names a row by its row of the sheet.)
-            said = Regex.Replace(said, @" \(lines? [^)]*\)", "");
+            // (A cell is said by its row of the sheet, as a book names it: the lines of the CSV made of the sheet were counted, and left out of what was said.)
+            said = Regex.Replace(said, @"\bline(s?) (?=\d)", "row$1 ");
             said = Regex.Replace(said, @"^(table <name> from )(.*)$", m => $"{m.Groups[1].Value}\"{name}\"" + (range != null ? $"\n  range {range}" : ""), RegexOptions.Multiline);
             if (range != null && laid != null)
                 sb.AppendLine($"! read as `range {range}`: {(laid.TableAt != null ? $"row {laid.Top} names fewer than half of the columns under it (a title over the table)" : "")}{(laid.TableAt != null && laid.TableEnd != null ? ", and " : "")}{(laid.TableEnd != null ? $"the rows under row {Sheets.ReadCell(laid.TableEnd)!.Value.Row} do (a row of totals, a note): they are left out" : "")}. Without `range`, the sheet is read from row {laid.Top}.");
@@ -678,8 +684,8 @@ public static partial class Inspector
             // (A collection of no document is no file of no line of names: it is empty, and a book reads no row of it.)
             if (lite && file.Length == 0) { sb.AppendLine($"{name}: no rows (the collection is empty), and no columns to tell. A table reads it all the same, of no rows, its columns those it types: `table <name> from \"{name}\"` and `col NAME : text` under it."); sb.AppendLine(); continue; }
             var said = Describe(file.FullName).Replace(file.FullName, name).Replace(file.FullName.Replace('\\', '/'), name).Replace(file.Name, name);
-            // (The lines the description counts are those of the file made of the table, not its rows' places.)
-            said = Regex.Replace(said, @" \(lines? [^)]*\)", "");
+            // (A cell is said by its row's place, as a book names it: the lines of the file made of the table were counted, and left out of what was said.)
+            said = Regex.Replace(said, @"\bline(s?) (?=\d)", "row$1 ");
             said = Regex.Replace(said, @"^(table <name> from )(.*)$", m => $"{m.Groups[1].Value}\"{name}\"", RegexOptions.Multiline);
             sb.AppendLine(said.TrimEnd());
             sb.AppendLine();
@@ -1520,8 +1526,10 @@ public static partial class Inspector
         bool fields = Path.GetExtension(path).ToLowerInvariant() is ".csv" or ".tsv" or ".tab";
         if (!fields && (PatternRows.LooksLikeTextLog(path) || !JsonRows.Is(path) && PatternRows.Guessed(path).Format != null) && AsText(path, name) is { } log) return log;
         List<string[]> rows;
+        List<int> starts;
         int total;
-        try { (rows, total) = Sample(JsonRows.Data(path)); }
+        string asRows = path;
+        try { (rows, starts, total) = Sample(asRows = JsonRows.Data(path)); }
         catch (InvalidDataException e) { return AsText(path, name) ?? (Path.GetExtension(path).ToLowerInvariant() is ".json" or ".jsonl" or ".ndjson" ? e.Message : AsLines(path, name)); }
         // A text of one column whose lines begin with a time: a log written as text, to be read by a pattern.
         if (rows.Count > 0 && rows[0].Length == 1 && AsText(path, name) is { } text) return text;
@@ -1533,12 +1541,19 @@ public static partial class Inspector
         if (rows.Count > 0 && rows[0].Length == 1 && FixedRows.Guess(path) is { Fixed: true } guess)
         {
             widths = guess.Widths;
-            (rows, total) = Sample(FixedRows.Csv(path, widths));
+            (rows, starts, total) = Sample(asRows = FixedRows.Csv(path, widths));
         }
         if (rows.Count == 0) return $"{name} is empty: its first line must name the columns.";
 
         var header = rows[0].Select(h => h.Trim()).ToArray();
         var data = rows.Skip(1).ToList();
+        // The line each row is said by: the one a book that reads the file names it by (`history.jsonl:1522`). Of rows of
+        // JSON, the line of the file the row was read from (no line of names stands over them: a row was said one line
+        // below itself); of a sheet of Excel, its row of the sheet; of the others, the line it starts on, the line of names 1.
+        bool headless = JsonRows.Is(path) && asRows != path && widths == null;
+        var laid = headless ? JsonRows.Laid(asRows) : null;
+        var sheetLaid = Sheets.Laid(path);
+        int[] lineOf = [.. starts.Skip(1).Select(s => sheetLaid != null ? sheetLaid.Row(s) : !headless ? s + 1 : laid == null ? s : laid.Place(s))];
         // (Many columns are said in short past the first ones: the answer is read whole by whoever asked.)
         const int MostColumns = 60;
         var sb = new StringBuilder();
@@ -1565,9 +1580,9 @@ public static partial class Inspector
             while (header.Contains(made) || spoken.Take(i).Contains(made)) made += "_";
             (spoken[i], unitOf[i]) = (made, unit);
         }
-        var wide = data.Select((r, i) => (r, line: i + 2)).Where(x => x.r.Length > header.Length).Select(x => x.line).ToList();
+        var wide = data.Select((r, i) => (r, line: lineOf[i])).Where(x => x.r.Length > header.Length).Select(x => x.line).ToList();
         if (wide.Count > 0) sb.AppendLine($"  ! more fields than columns on line {Lines(wide)}");
-        foreach (var apartLine in ApartInRow(header, data)) sb.AppendLine(apartLine);
+        foreach (var apartLine in ApartInRow(header, data, lineOf)) sb.AppendLine(apartLine);
         foreach (var kindLine in KindsBy(header, data)) sb.AppendLine(kindLine);
 
         var skeleton = new List<string>();
@@ -1629,7 +1644,7 @@ public static partial class Inspector
                     var held = data.Where(r => first < r.Length && r[first].Trim().Length > 0).Select(r => r[first].Trim()).ToList();
                     sb.AppendLine($"  {header[first]}: {held.GroupBy(KindOf).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}, {held.Count:N0} filled" + (held.Count > 0 ? $", like: {Short(held[0])}" : ""));
                 }
-                var secrets = family.SelectMany(i => data.Select((r, n) => (Column: i, Line: n + 2, Kind: i < r.Length ? Workbook.SecretIn(r[i].Trim()) : null))).Where(x => x.Kind != null).ToList();
+                var secrets = family.SelectMany(i => data.Select((r, n) => (Column: i, Line: lineOf[n], Kind: i < r.Length ? Workbook.SecretIn(r[i].Trim()) : null))).Where(x => x.Kind != null).ToList();
                 if (secrets.Count > 0) sb.AppendLine($"  ! {secrets.Count} cells seem to hold {secrets[0].Kind} (the first: {header[secrets[0].Column]}, line {secrets[0].Line}): keep them out of what is shown with `mask secrets` under the table, and tell the user");
                 string stem = names[0];
                 foreach (var one in names) { int n = 0; while (n < Math.Min(stem.Length, one.Length) && stem[n] == one[n]) n++; stem = stem[..n]; }
@@ -1641,7 +1656,7 @@ public static partial class Inspector
                 }
                 continue;
             }
-            var cells = data.Select((r, i) => (Text: c < r.Length ? r[c].Trim() : "", Line: i + 2)).ToList();
+            var cells = data.Select((r, i) => (Text: c < r.Length ? r[c].Trim() : "", Line: lineOf[i])).ToList();
             var filled = cells.Where(x => x.Text.Length > 0).ToList();
             int empty = cells.Count - filled.Count;
             var distinct = filled.Select(x => x.Text).Distinct().ToList();
@@ -1980,7 +1995,7 @@ public static partial class Inspector
     /// 16.74 was within each column's least and most, and found by reading the file. Soro-Lab F0036.) Said, not
     /// taken out: whether it is a slip is the user's to say.
     /// </summary>
-    static IEnumerable<string> ApartInRow(string[] header, List<string[]> data)
+    static IEnumerable<string> ApartInRow(string[] header, List<string[]> data, int[] lineOf)
     {
         var groups = Enumerable.Range(0, header.Length).Where(i => header[i].Any(char.IsAsciiDigit))
             .GroupBy(i => Regex.Replace(header[i], @"\d+", "*")).Select(g => g.ToList()).Where(g => g.Count >= 3);
@@ -1998,7 +2013,7 @@ public static partial class Inspector
                     if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) { numbers = false; break; }
                     values.Add((c, v));
                 }
-                if (values.Count >= 3) rows.Add((r + 2, values));
+                if (values.Count >= 3) rows.Add((lineOf[r], values));
             }
             if (!numbers || rows.Count < 3) continue;
             static double Median(IEnumerable<double> xs) { var s = xs.Order().ToList(); return s.Count % 2 == 1 ? s[s.Count / 2] : (s[s.Count / 2 - 1] + s[s.Count / 2]) / 2; }

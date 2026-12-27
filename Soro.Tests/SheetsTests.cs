@@ -80,6 +80,16 @@ public class SheetsTests
         ("B7", "1003"), ("C7", "上田"), ("D7", "0.30000000000000004"), ("E7", "n:1:46389"),
     ];
 
+    // (Soro-Lab r136, DESIGN.md §11.521: said as the line of the CSV made of the sheet, "line 4" of the row the book names 課題2:7.)
+    [Fact]
+    public void A_sheet_looked_at_says_a_cell_by_its_row_of_the_sheet()
+    {
+        var dir = TestDirs.New();
+        Xlsx(Path.Combine(dir, "成績.xlsx"), ("課題2", [.. Report.Skip(1).Where(c => c.Item1 != "E7")]));
+        var said = Inspector.Describe(Path.Combine(dir, "成績.xlsx"));
+        Assert.True(said.Contains("提出日: date, 1 empty (row 7)"), said);
+    }
+
     [Fact]
     public void A_sheet_is_a_table_from_its_first_row_that_holds_anything_and_its_rows_are_named_by_the_rows_of_the_sheet()
     {

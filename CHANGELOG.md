@@ -23,6 +23,12 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[tools]` **A file looked at says a cell by the line the book names its row by** (the 136th reading, DESIGN
+  §11.521). `soro_inspectFile` and `soro inspect` counted every row as of a CSV file, whose line of names is 1: of
+  rows of JSON, which have none, each cell was said one line below itself ("seem to hold a JWT (the first: line 1523)"
+  of the row a book names `history.jsonl:1522`), and a row after a blank line or after a cell of several lines was
+  off by those. The line said is the one of the file, the place a book and `mark at` name. Of a sheet of Excel and a
+  table of a database, where the lines were left out for being wrong, the row is said: `1 empty (row 7)`.
 - `[books]` **A pair of `gap … over usual` that keeps no row says what `usual` came to** (the 135th reading, DESIGN
   §11.520). Of a check that runs every hour, long was twenty hours: the pair had no row, the mark of its longest was
   "finds no row" (SR254), and the measure was learnt from an overview asked beside it. With that SR254, on the pair's
