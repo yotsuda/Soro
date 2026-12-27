@@ -207,6 +207,21 @@ public static partial class PatternRows
             _ => throw new Syntax.SyntaxException($"'{type}' is no type of a format: {string.Join(", ", Types)} (a time or a day written its own way: datetime MM/dd/yyyy HH:mm:ss, date yyyyMMdd; a column of a width: {{NAME:6}}, {{NAME:level 21}})"),
         };
         static char Closing(char open) => open switch { '[' => ']', '(' => ')', '<' => '>', '{' => '}', '"' => '"', '\'' => '\'', _ => '\0' };
+        // One character of a column that runs to what is written after it: any but the start of that, the whole of it as
+        // far as its first blank. `{_}|Exp: {}` reads to `|Exp:`, over the `|` before it. It was read to the first letter
+        // of what is written, `[^|]`: of `Features|12,13|…|Exp: Tue` the column was nothing (the text begins with a `|`)
+        // or stopped at a `|` no `Exp:` follows, and the find was empty on every row without a word. Nothing is given
+        // back: the column ends at the first place the text stands, as before where the text is one letter.
+        // Soro-Lab r137, DESIGN.md §11.523.
+        // (Taken whole, `(?>…)`: a line that is not written so is told at the first such place, not tried again from each
+        // character before it.)
+        static string UpTo(string after, string many)
+        {
+            int end = 0;
+            while (end < after.Length && !char.IsWhiteSpace(after[end])) end++;
+            string first = Regex.Escape(after[..1]).Replace("]", @"\]");
+            return end <= 1 ? $"[^{first}]{many}" : $"(?>(?:[^{first}\n]|{Regex.Escape(after[..1])}(?!{Regex.Escape(after[1..end])})){many})";
+        }
         var parts = new List<(string? Name, string Text)>();   // a column, or what is written
         var written = new StringBuilder();
         for (int i = 0; i < format.Length; i++)
@@ -322,7 +337,7 @@ public static partial class PatternRows
             // brackets it may be empty, `[]`: what a bracket holds is that column, whatever it holds.)
             string type = text.Length > 0 ? Of(text) : k == last && parts.Count == last + 1 ? ".*"
                 : k + 1 < parts.Count && parts[k + 1] is { Name: null, Text: [var mark, ..] } && !char.IsWhiteSpace(mark)
-                    ? "[^" + Regex.Escape(mark.ToString()).Replace("]", @"\]") + "]" + (k > 0 && parts[k - 1] is { Name: null, Text: [.., var open] } && Closing(open) == mark ? "*" : "+")
+                    ? UpTo(parts[k + 1].Text, k > 0 && parts[k - 1] is { Name: null, Text: [.., var open] } && Closing(open) == mark ? "*" : "+")
                 // (Before a mark that stands free between blanks, ` - `, ` | `: to that mark, blanks and all. `[{種類} - {対象}]`
                 // of `Delete Device - usb\1`: read to the next blank, 種類 was `Delete`, the line was no row, and 126
                 // sections of 130 were gone. DESIGN.md §11.158.)
@@ -467,6 +482,10 @@ public static partial class PatternRows
         string rx;
         if (!format.Replace("{{", "").Contains('{'))
             rx = "^" + string.Concat(Regex.Split(Lettered(format).Replace("{{", "{").Replace("}}", "}").Trim(), @"(\s+)").Where(r => r.Length > 0).Select(r => char.IsWhiteSpace(r[0]) ? @"\s+" : Regex.Escape(r).Replace(QuestionMark.ToString(), @"\?"))) + ".*$";
+        // (Ending in a column of the type text, `Exp: {:text}`: to the end of the line, as the last column of a `format`
+        // is. It was the shortest text before whatever came, nothing; and a column without a type is a word, so what a line
+        // says to its end was not to be had. Soro-Lab r137, DESIGN.md §11.523.)
+        else if (Regex.IsMatch(format.Replace("{{", "").Replace("}}", ""), @"\{[^{}:]*:\s*text\s*\}\s*$")) rx = FromFormat(format.TrimEnd());
         else rx = FromFormat(format.TrimEnd() + " {" + Unkept + "}") is var read && read.EndsWith(@"\s+(?:.*)$", StringComparison.Ordinal) ? read[..^@"\s+(?:.*)$".Length] + ".*$" : read;
         rx = @"^[ \t]*" + rx[1..];
         return keep ? rx : Regex.Replace(rx, @"\(\?<([^<>!=]+)>", "(?:");

@@ -41,7 +41,7 @@ Then read what the work in hand needs, when it needs it:
    under a table: the clock its log is written by; `zone local` under `book`, the clock told by. Files
    not read (a program's binary logs; ones left out) are said in the page, counted by a table of the files
    themselves: `table unread from "*.bin", "*.dat"` with `each file` under it, and `{{ count(unread) }}` (of those
-   read, `{{ countDistinct(all.file) }}`).
+   read, `{{ countDistinct(all.path()) }}`).
 3. **`soro_query` `all overview`**, before anything else is asked: who wrote and when, how often each
    writes and where it was silent for long against that (with the rows a silence stands between),
    the levels, the commonest kinds of row. Do not start from the levels. Where it says a kind of
@@ -66,7 +66,7 @@ Then read what the work in hand needs, when it needs it:
 8. Read the findings of the book after each change: SR259 (lines not read), SR261 (rows not in the order of
    time: files named one by one; a pattern's files are put together by time), SR257 (quotes not answered).
 
-**The Warn and Error rows, sorted into kinds, and a page of them** (what most first books come to):
+**The Warn and Error rows, sorted into kinds, and a page of them**:
 
 ````
 book
@@ -111,7 +111,7 @@ pair episodes from connectFailed
 - Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(connectFailed same id)`, not `in`. By an id the lines name, not by a window of time: `any(finished same id)`.
 - Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as written.
 - A row of a `run` is its rows: `count()`, `countDistinct(file)`, `count(where …)` under the pair are of them, and it has no column of one row (`began.message`). `by file`: a row for each run of each file (one outage two files write of is two rows: its line in the answer says how many by time alone), then `same file` is the run's: `first(succeeded after this same file)`; `after this` alone goes over every file.
-- A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")`; a number the lines say,
+- A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")` (`{}`: a word; `{:text}` last, to the line's end); a number the lines say,
   in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one); the largest of one id's,
   `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code in hex,
   `{hr:hex}` or not, compares as a number, unquoted: `hr != 0`, `hr = 0x80070005`.
@@ -134,7 +134,7 @@ pair episodes from connectFailed
   `subset unfinished where none(finished after this within window same file)`.
 - "It was written during …" (a request, a job): not so many rows, which other threads write between, but the pair of them, `at` the row:
   `all(denied, any(requests at this same file))`, one was going on then (`requests where began.message has "BITS" at this`: such a one).
-- The rows about some rows need no mark: `logs show time, message around (logs where CONDITION) within 3 rows` (what to show first).
+- The rows about some rows need no mark: `logs show time, message around (logs where CONDITION) within 3 rows`.
 - "The first error after" takes one of an hour later as readily: `first(… after this.time within 2min)`. "Straight after" is said in rows,
   `any(succeeded after this within 1 rows same file)`: minutes hold with other rows between.
 - A `.db` beside the logs is a database (SQLite, LiteDB), not a text: a folder of its tables (`from "state.db/jobs"`); `soro_inspectFile` on it lists them.

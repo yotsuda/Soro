@@ -189,7 +189,7 @@ public class HundredTwelfthTimeTests
     public void The_first_part_of_reading_logs_writes_a_book_that_holds()
     {
         var guide = Lf(BookTools.ReadGuide("tasks:logs"));
-        var book = System.Text.RegularExpressions.Regex.Match(guide, @"what most first books come to\):\n\n````\n(.*?)````", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+        var book = System.Text.RegularExpressions.Regex.Match(guide, @"and a page of them\*\*:\n\n````\n(.*?)````", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
         Assert.NotEqual("", book);
         var dir = TestDirs.New();
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-01-01 10:00:05 [WARN] connect timed out\n2026-01-01 10:01:05 [ERROR] connect timed out\n2026-01-01 10:02:00 [INFO] connected\n"

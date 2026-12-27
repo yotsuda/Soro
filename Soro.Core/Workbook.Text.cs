@@ -645,7 +645,7 @@ public sealed partial class Workbook
                 // What it takes is `{}` (of a kind, `{:hex}`), with no name: a name in braces is a column's, and names
                 // the column where a `find` line under the table makes it, `find 内容 "…/Patch/{元版}/{先版}/"`. The name
                 // written here was said nowhere, and was a letter put there for want of one. Soro-Lab r90, DESIGN.md §11.347.
-                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format has {} (of a kind, {:int}, {:hex}), written as a `format` is (find(message, \"Initialising client {} with senderID\"); {_} for what is read and not kept); empty where the text is not written so. Columns named by what they read: a line under the table, find message \"… {product} …\"";
+                const string usage = "find(TEXT, \"FORMAT\"): what the text holds where the format has {} (of a kind, {:int}, {:hex}), written as a `format` is (find(message, \"Initialising client {} with senderID\"); {_} for what is read and not kept; {} is a word, to the next blank or to what is written after it, and {:text} last is to the end of the line); empty where the text is not written so. Columns named by what they read: a line under the table, find message \"… {product} …\"";
                 if (count != 2) return Usage(usage);
                 if (TextOf(0, out var s) is { } bad) return bad;
                 if (TextOf(1, out var format) is { } badFormat) return badFormat;

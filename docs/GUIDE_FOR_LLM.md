@@ -590,7 +590,7 @@ Of a few marks or moments, the rows of each come under it.
 | `len`, `trim`, `lower`, `upper`, `left(t, n)`, `right(t, n)`, `mid(t, from, n)`, `replace(t, old, new)` | a text taken apart. Texts are put together with `+` (`level + ": " + message`) |
 | `match(t, "REGEX")` | what the pattern finds (with a group: what it holds; nothing found: empty). `^` and `$` are the start and end of each line of the text: no `(?m)` |
 | `matchAll(t, "REGEX")`, `matchCount(t, "REGEX")` | every place the pattern finds, a line each; how many places (`matchCount(message, "^!!!")`) |
-| `find(t, "FORMAT")` | a part of a text as it is written, no pattern: `find(message, "client {} with")` is what stands between. The words of a `format`, `{}` taken (`{:int}`, `{:hex}`), `{_}` passed. Empty where not so. Columns: `find message "/{fromVersion}/{toVersion}/"` under the table |
+| `find(t, "FORMAT")` | a part of a text as it is written, no pattern: `find(message, "client {} with")` is what stands between. The words of a `format`, `{}` taken (`{:int}`, `{:hex}`; `{:text}` last: to the line's end), `{_}` passed. Empty where not so. Columns: `find message "/{fromVersion}/{toVersion}/"` under the table |
 | `leftOf(t, " - ")`, `rightOf(t, " - ")` | what stands before, and after, the first ` - ` in the text (not there: all of it, and empty; on no row at all: SR267) |
 | `leftOfLast(t, "\")`, `rightOfLast(t, "\")` | the same by the last of them: the folder of a path, and the name at its end |
 | `bracket(t, 2)` | what the second `[ ]` of the text holds, from 1: of `[0x0][type:9] done`, `type:9`. Empty where it has fewer. For a log of `[a][b][c]…`: the format reads those every line writes, this the rest |

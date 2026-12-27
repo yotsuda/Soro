@@ -1222,7 +1222,7 @@ public static partial class Inspector
             var besides = kinds.SelectMany(k => Regex.Matches(Lexer.WholeText(Regex.Match(k.Start, "^\\s*format ((?:\".*\"|`.*`))\\s*$", RegexOptions.Multiline).Groups[1].Value, out _) ?? "", @"(?<!=)\{([^{}:]+)\}").Select(m => m.Groups[1].Value))
                 .Where(n => n is not ("time" or "level" or "message" or "_" or "thread") && !n.StartsWith("tag", StringComparison.Ordinal)).Distinct().ToList();
             foreach (var some in besides) book.AppendLine($"  col {some}?");
-            // (The file of each row: what the guide's `countDistinct(all.file)`, `same file` and `by file` read. The start
+            // (The file of each row: what the guide's `same file` and `by file` read (and its `countDistinct(all.file)` then; `all.path()` since r137). The start
             // had none, and the first of them written was refused. Soro-Lab r131.)
             if (!besides.Contains("file")) book.AppendLine("  col file = file()");
             book.AppendLine("  sort time");

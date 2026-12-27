@@ -23,6 +23,16 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A column of a format runs to the text written after it, and a find takes a line to its end** (the 137th
+  reading, of Steinberg's logs; DESIGN §11.523). `find(message, "Cubase Pro Features{_}|Exp: {}")` was empty on every
+  row, with nothing said: a column without a type ran to the first letter of what is written after it, `|`, and the
+  text has a `|` before its `|Exp:`. It runs to the first place the whole of that text stands, as far as its first blank
+  (one letter: as before). And what a line says to its end was not to be had by a find, `{}` being a word (`Tuesday`
+  of `Exp: Tuesday Tue Dec 29 14:22:21 2026`): a find that ends in `{:text}` takes the rest of the line, as the last
+  column of a `format` does. **Answers that change, where nothing was said**: a `format`, a `find` or a `start` with
+  a text of two letters or more after a column reads the lines where the first of those letters stands in the column
+  too; they were lines not read (of a find: empty). The guide's first part of logs counts the files read by
+  `countDistinct(all.path())`: by `all.file` two files of one name in two folders were one (72 of 73).
 - `[books]` **A row of a text of columns at fixed places is named by its line of the file** (DESIGN §11.522). A table
   with `widths` named its rows by the lines of the rows it kept: under a line that rules the names off (`------  ----`)
   and after an empty line, the row on line 3 was `stock.txt:2`, and `at`, `line()`, a finding's place, the lines an
