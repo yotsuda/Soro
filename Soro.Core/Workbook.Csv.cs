@@ -381,8 +381,22 @@ public sealed partial class Workbook
     /// <summary>Whether a path is read as a pattern is: it has `*` or `?`, or it goes into an archive.</summary>
     public static bool ReadAsPattern(string full) => full.Contains('*') || full.Contains('?') || Packed.Into(full) != null;
 
-    // The files a pattern names, as the folders list them: with their sizes, which the listing gives without asking each
-    // file (the largest of a table's files is read first).
+    /// <summary>
+    /// A file a folder listed, with its size and time as they are now; false: it is gone since. On Windows a folder's
+    /// listing has the size and the time a file had when it was last closed: of a log its writer holds open they are
+    /// those of hours ago, 0 bytes of one written anew since the program started. A table read such a file up to that
+    /// length (none of its lines, or not the last of them), and a folder looked at called it empty and left it out of the
+    /// book. So each file listed is asked itself. (Elsewhere the listing asks each file as it is.) Soro-Lab r132,
+    /// DESIGN.md §11.517.
+    /// </summary>
+    internal static bool AsItIs(FileInfo listed)
+    {
+        if (OperatingSystem.IsWindows()) listed.Refresh();
+        return listed.Exists;
+    }
+
+    // The files a pattern names, as the folders list them, each with its size and time as they are (AsItIs): the largest
+    // of a table's files is read first, and each is read up to the length it has.
     // (`whole`: the files themselves, `each file`: a database or a `.gz` is one file, not the tables or the log it holds.)
     internal static FileInfo[] GlobFiles(string full, bool whole = false)
     {
@@ -429,13 +443,14 @@ public sealed partial class Workbook
                 // (A zip the pattern goes on into, `logs/*.zip/**/*.log`: as a folder.)
                 // (A workbook too, as a folder of its sheets: `提出/*/成績.xlsx/課題1`.)
                 // (And a database, as a folder of its tables: `cases/*/state.db/jobs`. DESIGN.md §11.317.)
-                else if (e is FileInfo zip && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name) || Databases.Is(zip))) found.AddRange(Packed.Files(zip, parts[(i + 1)..], whole));
+                else if (e is FileInfo zip && AsItIs(zip) && (Packed.IsZip(zip.Name) || Sheets.Is(zip.Name) && !Sheets.IsOwner(zip.Name) || Databases.Is(zip))) found.AddRange(Packed.Files(zip, parts[(i + 1)..], whole));
             }
         }
         // (A .gz is what it holds: `*.log*` finds `app.1.log.gz`, and reads `app.1.log`. A workbook is its one sheet, a
         // database its one table.)
         void Add(FileInfo f)
         {
+            if (!AsItIs(f)) return;
             if (whole) { found.Add(f); return; }
             // (Not what Excel writes beside a workbook it has open, `~$成績.xlsx`: no workbook.)
             if (Sheets.Is(f.Name)) { if (!Sheets.IsOwner(f.Name)) found.AddRange(Packed.Files(f, [])); }

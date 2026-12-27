@@ -837,6 +837,10 @@ public static partial class Inspector
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return $"Cannot list {path}: {e.Message}"; }
         if (all.Count == 0) return $"{path} holds no file.";
         if (all.Count > MostFolderFiles) return $"{path} holds more than {MostFolderFiles:#,0} files: ask of one of its folders, or of a pattern of files ({path.TrimEnd('/', '\\').Replace('\\', '/')}/**/*.log).";
+        // (Each with the size it has, not the one its folder lists: a log its writer holds open was "empty", and the book
+        // started here left it out by its name. Workbook.AsItIs.)
+        all.RemoveAll(f => !Workbook.AsItIs(f));
+        if (all.Count == 0) return $"{path} holds no file.";
         string Rel(FileInfo f) => Path.GetRelativePath(root.FullName, f.FullName).Replace('\\', '/');
         // (By their paths in the folder, not as the file system lists them: the same folder is the same draft on any disk.
         // tmpfs listed them in another order, and the groups came in another. 2026-12-18 code review, C; DESIGN.md §11.310.)

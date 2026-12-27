@@ -23,6 +23,20 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A log its writer holds open is read to the length it has** (the 132nd reading, DESIGN §11.517). On
+  Windows a folder lists a file with the size and the time it had when it was last closed: a log a running program
+  writes was listed hours short, one written anew since the program started with no length. A table read such a file
+  up to that length (not its last lines, or none) and did not read it again as it grew, and `soro_inspectFile` of the
+  folder called it empty and left it out of the book it started: 11,000 lines of a kind were missing from a count, and
+  the page's check, which added up the same rows, held. Each file a folder lists is asked itself for its size and
+  time now. **A book's answers change** where it reads a file some program holds open: it has more rows.
+- `[books]` **Kinds that hold the same rows are told** (SR329, the same reading): subsets beside one another with an
+  `others` after them read as the kinds of some rows, and nothing kept two from holding the same row (`subset cefOther
+  where source = "cef"` beside `subset pixelFormat where source = "cef" and …`): eleven counts added up to 1,389 more
+  than the rows. Told with the two, how many rows they both hold and the first of them, by how much the counts go
+  over, and what the later of the two writes, `and not pixelFormat`. Subsets without an `others` are conditions by a
+  name and are told nothing. And some rows of a table written as a value, `value late = runs where …`, were
+  "unexpected 'where'": told the subset to write under the table, and the count as a value.
 - `[books]` **What a refusal says of where to go** (the 131st reading, DESIGN §11.516): a line of a table written at
   the margin (`subset started from all where …`) was "unknown keyword"; it is told what it is a line of, and a subset
   the line to write under its table. One of two values written `a ? b : c` is told `if(CONDITION, A, B)`, and the pivot

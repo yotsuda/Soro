@@ -1750,7 +1750,12 @@ public static partial class BookParser
                         string said = rest[(eq + 1)..];
                         int colon = TypeColon(said);
                         if (colon >= 0 && said[(colon + 1)..].Trim().Length == 0) throw new SyntaxException($"after `:`, what the value must be: value {name} = … : 円 (a type, or a unit)");
-                        return new ValueDecl(name, ExprParser.Parse((colon < 0 ? said : said[..colon]).Trim()), s) { TypeText = colon < 0 ? null : said[(colon + 1)..].Trim() };
+                        string formula = (colon < 0 ? said : said[..colon]).Trim();
+                        // (`value wedMorning = cmEpisodes where began.weekday = "Wed"`: some rows of a table by a name, written
+                        // as a value is. It was "unexpected 'where'", and the subset was a guess. Soro-Lab r132, DESIGN.md §11.517.)
+                        if (System.Text.RegularExpressions.Regex.Match(formula, @"^(\S+)\s+where\s+(\S.*)$") is { Success: true } rows && Lexer.IsName(rows.Groups[1].Value))
+                            throw new SyntaxException($"a value is one value, and `{rows.Groups[1].Value} where …` is rows: the rows of '{rows.Groups[1].Value}' a condition keeps have a name as a subset, a line under '{rows.Groups[1].Value}' (a table's, a pair's, a pivot's), `subset {name} where {rows.Groups[2].Value}`; then count({name}), first({name}), `{name} show …`. How many they are, as a value: value {name} = count({rows.Groups[1].Value} where {rows.Groups[2].Value})");
+                        return new ValueDecl(name, ExprParser.Parse(formula), s) { TypeText = colon < 0 ? null : said[(colon + 1)..].Trim() };
                     }));
                     return null;
 
@@ -1953,7 +1958,7 @@ public static partial class BookParser
                     var left = RequireName(rest.Trim());
                     if (level.Named.Count == 0) throw new SyntaxException($"`others {left}` is the rows of {within} that none of the subsets beside it keeps, and stands after them, as far in: no `subset NAME where …` is there");
                     level.Others = level.Last = left;
-                    return Subset(left, $"not ({string.Join(" or ", level.Named)})", level.Of);
+                    return Subset(left, $"not ({string.Join(" or ", level.Named)})", level.Of, [.. level.Named]);
                 }
                 const string how = "write: subset NAME where CONDITION (the rows of the table the condition keeps, by a name: count(NAME), first(NAME), and `where NAME` of the table's rows)";
                 if (System.Text.RegularExpressions.Regex.Match(rest, @"^(\S+)\s+where\s+(\S.*)$") is not { Success: true } said)
@@ -1965,7 +1970,7 @@ public static partial class BookParser
                 level.Named.Add(name);
                 return Subset(name, said.Groups[2].Value.Trim(), level.Of);
             }
-            ColDecl Subset(string name, string condition, string? of)
+            ColDecl Subset(string name, string condition, string? of, string[]? kinds = null)
             {
                 // (Read again where what it stands under, or the names an `others` leaves out, are named otherwise: its own
                 // line is as it was, and it read the name there had been. Random edits, number 1498; DESIGN.md §11.408.)
@@ -1976,6 +1981,7 @@ public static partial class BookParser
                 });
                 var placed = Sourced(table, col);
                 (col.Hidden, placed.Hidden, col.Subset, placed.Subset) = (true, true, true, true);
+                (col.Kinds, placed.Kinds) = (kinds, kinds);
                 table.Cols.Add(placed);
                 table.Hide.Add(name);
                 var rows = new TableDecl(name, s) { SourceTable = table.Name, Subset = true };

@@ -17022,3 +17022,33 @@ Soro-Lab `trials/r131_20261227`（`F:\tmp\Logs`、23 ファイル 36,122 行。r
 
 **検査**: `OneHundredThirtyFirstTimeTests` 7 件。実物（スクラッチに写した r131 の本と `F:\tmp\Logs`、`soro-dev`）で、3 つの断りの新しい文と、下書きの `col file = file()`（下書きは誤りなしで読める）を見た。
 
+### 11.517 132 回目の試用: 書き込み中のログを今の長さで読む、`others` の横の subset の重なり SR329（2026-12-27）
+
+Soro-Lab `trials/r132_20261227`（`C:\Program Files (x86)\Steam\logs`、62 ファイル 41 万行。§11.516 までの MCP サーバーの最初の回で、`F:\tmp\Logs` でないフォルダ。Steam は読んでいる間も動いていた）。本は `book` の下に `mask`・`times`・`spans` を書き、下書きの `col file = file()` で `countDistinct(all.file)` が読めている。断りは 2 回、手引きの読み直しは 0 回。**黙って違う答えが 2 つ**あり、どちらも Soro の出力からは分からず、読み手が自分で数え直して見つけた。
+
+**1. 書き込み中のログが「empty」と言われ、本から抜けた（道具の誤り）**
+
+- 起きたこと: `soro_inspectFile` がフォルダについて「Not read (1): stats_log.txt (empty)」と言い、下書きが `except …, "stats_log.txt"` で外した。実際は 11,514 行あり、レート制限の行が 35,356（本）と 46,464（直接）で食い違った。ページの検算（種類の和 = 全体）は、両辺が同じ欠けた行を数えるので ✓ のままだった。
+- 訳: **Windows のフォルダの一覧が返す長さと時刻は、そのファイルが最後に閉じられたときのもの**。書き手が開いたままのログは、何時間も前の長さ（Steam が起動のときに書き直したファイルは 0）で並ぶ。この機械で確かめた: 一覧 1,318,135 バイト、ファイルそのものに尋ねると 1,318,363 バイト（誰かがファイルを開いて閉じると、一覧も追いつく）。
+- **本も同じ一覧を使っていた**: パターンで見つけたファイルは「一覧が言う長さまで」読む（`PatternRows.Make` の `end = info.Length`）。作った CSV の名前も一覧の長さと時刻。だから inspect だけの話ではなく、本に入っているログでも、書き込み中なら終わりの行を読まず、伸びても読み直さないことがあった（検査で再現: 書いて閉じていないログに 1 行足しても、行の数が変わらない）。
+- 直し: 一覧が挙げたファイルは、1 つずつファイルそのものに長さと時刻を尋ねる（`Workbook.AsItIs`: Windows だけ `FileInfo.Refresh()`。ほかの OS は一覧が各ファイルに尋ねている）。`GlobFiles`（本のパターン）と inspect のフォルダの一覧の 2 か所。尋ねたときに消えていたファイルは挙げない。
+- 費用: ファイル 1 つにつき 25〜80 µs（System32 の 4,620 ファイルで初回 366 ms、2 回目 109 ms。一覧そのものは 5 ms）。エディタ（`Told`）では一覧を見張りの知らせまで使い回すので、本を打つたびには掛からない。MCP・CLI は呼び出しごとに掛かる（`BookCache` が名前だけを比べる `Glob` も同じ道を通る: データベースかどうかを長さで見るので、名前の一覧を本と同じにするため外していない）。
+- **残る限界**: エディタは、見張りが知らせるまで一覧（その時点の長さ）を使い回す。書き手が開いたままのログの伸びを Windows の見張りがいつ知らせるかは確かめていない: プレビューが遅れうる。MCP・CLI は呼び出しごとに尋ね直す。
+- **答えが変わる本**: 書き手が開いたままのファイルを読む本は、行が増える（今までが少なかった）。
+
+**2. `others` の横に並んだ subset が同じ行を取る（SR329、新しい所見）**
+
+- 起きたこと: `subset pixelFormat where source = "cef" and message has "Unsupported pixel format"` の横に `subset cefOther where source = "cef"`、最後に `others otherProblems`。cefOther が pixelFormat の 1,389 行を全部含み、「11 種類の和 = 全体」が 1,389 だけ合わなかった。断りも所見も無く、手で足して気づいた。
+- 決めたこと: 並んだ subset が同じ行を取ること自体は誤りにしない（名前のついた条件で、2 つに当たる行はふつうにある）。**`others` があるときだけ**、並びは「その行の種類」と読まれる（`others` は「どれにも入らない残り」）ので、2 つが同じ行を持てば情報で言う: どの 2 つが何行（最初の行の場所つき）、数の和が行の数より何行多いか、後のほうに書く `and not 先の名前`。重なってよい並びなら「数は足さない」。
+- 文: 「'pixelFormat' and 'cefOther' both hold 1,389 rows of 'problems' (the first at cef_log.previous.txt:16): beside `others otherProblems` they read as the kinds of those rows, each row of one, and their counts add up to 1,389 more than the rows they hold. Where a row is of one kind, the later of the two says so, `subset cefOther where … and not pixelFormat`; where it may be of both, the counts are not to be added」。重なる対がいくつもあれば、行のいちばん多い対を言い、残りは数だけ。本に 3 件まで。
+- 作り: `others` の列の宣言に、横の subset の名前（`ColDecl.Kinds`。パーサーの `SubsetLevel.Named`）。所見は subset の表が持つ「元の表の行」（`RowMap`）を突き合わせるだけで、セルは読まない: 行の数に上限は要らない（41 万行の表の 11 種類でも、種類の行の数の和だけ）。`Workbook.KindsShare.cs`。
+- 手引きには足していない（`tasks:logs` は上限の際。所見が同じことを、その本の名前と数で言う）。
+
+**3. `value wedMorning = cmEpisodes where …`（断りが行き先を言わない）**
+
+- 「SR111: unexpected 'where'」だけで、pair の下の `subset` は読み手の推量だった（1 度で当たった）。`value NAME = TABLE where …` には「a value is one value, and `TABLE where …` is rows」と、その表（表・pair・ピボット）の下に書く `subset NAME where …` の行、数が欲しいなら `value NAME = count(TABLE where …)` を言う。
+
+**直さなかったもの**: `weekday(began)` の SR216 は文だけで直せた（`.hour` も同じ形と推して当たった。`tasks:logs2` には書いてある）。情報 3 つ（SR268・SR322・SR287）も文だけで直せている。問い 4A の「Steam の毎週のメンテナンス」はログの外の知識で、読み手がページにそう書いている。
+
+**検査**: `OneHundredThirtySecondTimeTests` 4 件（書いて閉じていないログは、直す前の版で 1 行足した後の数が合わずに落ちる）。実物（スクラッチに写した r132 の本から `except "stats_log.txt"` と `and not pixelFormat` を外したもの、`soro-dev` と CLI）: inspect は 62 ファイルを全部読み「Not read」は無い、`count(rateLimited)` 46,587 は直接の数 46,592（15 秒後。ログは伸びている）と合う、SR329 は上の文で出る。
+
