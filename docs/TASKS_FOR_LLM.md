@@ -877,7 +877,7 @@ result with its error, and what does not fit said.
    struck through with its value, and the reason is said (SR273). `scenario nothingExcluded` with
    `exclude none` under it lays out what the result would be with it, and the page can quote that
    (`{{ g in nothingExcluded }}`). Do not change the CSV file, and do not write a switch value for it.
-4. `fit NAME from TABLE` with `y` and `x` (section 6.1 of `write`): `.slope`, `.intercept`, `.r`, their
+4. `fit NAME from TABLE` with `y` and `x` (section 6.1, the part `write:measure`): `.slope`, `.intercept`, `.r`, their
    errors, `.at(x)`, `.xAt(y)`. Not sums written by hand. A result of the slope as a `value` with
    its error (`value g = 4 * pi() ^ 2 / trend.slope`, `value gError = g * trend.slopeError / trend.slope`),
    and a `check` of what must hold (`check trend.r > 0.999`).

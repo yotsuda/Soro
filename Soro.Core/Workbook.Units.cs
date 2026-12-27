@@ -573,7 +573,15 @@ public sealed partial class Workbook
         _ => false,
     };
 
-    static string ColumnsSaid(TableData t) => string.Join('\u001f', t.Columns.Select(c => c.Name));
+    // (Each with whether it is one a finding lists, TableData.Sayable: a column written by the name of one a pivot has
+    // the table calculate for it, `col p_7_月?` beside the pivot's `p_7_月`, is one name more to a finding that lists
+    // the columns, and the names of all the columns were as they had been: the finding of the version before was taken,
+    // without it. Random edits, number 1988; DESIGN.md §11.502.)
+    static string ColumnsSaid(TableData t)
+    {
+        var said = t.Sayable.ToHashSet();
+        return string.Join('\u001f', t.Columns.Select(c => said.Contains(c) ? c.Name : "\u0001" + c.Name));
+    }
     static string ShownSaid(TableData t) => string.Join('\u001f', t.Shown.Select(c => c.Name));
     static string KeysSaid(TableData t) => string.Join('\u001f', t.Keys.Select(c => c.Name));
 

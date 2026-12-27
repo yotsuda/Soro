@@ -53,6 +53,7 @@ pivot 担当別 from 受注
   col 最大 = max(金額)
   col 最小 = min(金額)
   col 中央 = median(金額)
+  col 平均単価 = avg(単価 weight 数量)
   col 家具の額 = sum(金額 where 家具)
   col 大口の件数 = count(where 金額 >= 大口)
   col 値引の件数 = count(値引)

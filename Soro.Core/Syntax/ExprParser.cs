@@ -9,7 +9,7 @@ namespace Soro.Syntax;
 /// </summary>
 public sealed class ExprParser
 {
-    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countNumbers", "countDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next", "rank"];
+    public static readonly string[] Aggregates = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countNumbers", "countDistinct", "list", "listDistinct", "stdev", "stdevp", "var", "varp", "only", "cumsum", "prev", "next", "rank"];
     /// <summary>The aggregates that may be of the last rows up to this one: `avg(売上 sort 月 last 3)` (DESIGN.md §11.244).</summary>
     public static readonly string[] OfTheLast = ["sum", "count", "avg", "min", "max", "median", "percentile", "product", "countNumbers", "countDistinct", "stdev", "stdevp", "var", "varp"];
     static readonly string[] Reserved = ["where", "by", "sort", "and", "or", "not", "has"];
@@ -55,7 +55,7 @@ public sealed class ExprParser
 
     /// <summary>The words of a formula's grammar, as against its names: what completion may offer where the parser takes one.</summary>
     public static readonly string[] Words =
-        ["where", "same", "by", "sort", "desc", "last", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
+        ["where", "same", "by", "sort", "desc", "last", "weight", "and", "or", "not", "in", "is", "empty", "has", "any", "all", "word", "starts", "ends", "line",
          "after", "before", "during", "at", "around", "within", "rows", "to", "next", "gap", "usual", "this", "true", "false"];
 
     /// <summary>
@@ -116,7 +116,14 @@ public sealed class ExprParser
         [Moments] = "several moments are written after `around`, with commas: around A, B within 1s",
         [RowsKept] = "the times of the rows of a table a condition keeps are written after `around`: around (jobs where ended is empty).began within 1s",
         [RowsFrom] = "the rows so many rows from one are written `after ROW within 3 rows`, `before ROW within 3 rows`, `around ROW within 3 rows`",
+        [Weighted] = "how much each row counts in an average is written after what is averaged: avg(price weight qty)",
     };
+
+    /// <summary>
+    /// The name of what `avg(X weight W)` gathers: Args the value and its weight, each a formula of the row. No value
+    /// of its own: the average reads the two (Workbook.WeightedAverage). DESIGN.md §11.495.
+    /// </summary>
+    public const string Weighted = "weighted";
 
     /// <summary>What a pivot's column of when each of its rows began calls (BookParser.RowsBegan): the time of the first of the rows a row is made of.</summary>
     public const string RowsBegan = "rowsBegan";
@@ -875,6 +882,22 @@ public sealed class ExprParser
                 // again. What each group comes to is asked of the groups themselves.)
                 if (arg is CallExpr { Name: "count", Arg: PathExpr { Segs: [NameSeg counted] } } inner && _groups.Any(g => g.Text == counted.Name))
                     throw SyntaxException.At($"`{_text[inner.Start..inner.End]}` is how many groups there are, one number, and {name.Text}(…) of it comes to that number: of what each group comes to, {name.Text}({counted.Name}, count())", inner.Start, inner.End);
+                // `avg(単価 weight 数量)`: each row counts for as much as its weight, straight after what is averaged and
+                // before what is said of the rows; `weight`, as a `fit` weighs its points. It was `sum(単価 * 数量) /
+                // sum(数量)`, where a row with no 単価 still gave its 数量 to the divisor, and nothing said so. The two
+                // are held together as what the average gathers (Weighted), so that whatever reads what an aggregate
+                // works on reads the weight as a formula of the same rows. DESIGN.md §11.495.
+                if (IsWord("weight"))
+                {
+                    string averaged = System.Text.RegularExpressions.Regex.Replace(_text[arg.Start..arg.End], @"\s+", " ").Trim();
+                    if (name.Text != "avg") throw Here($"`weight` says how much each row counts in an average, avg({averaged} weight COLUMN): {name.Text}(…) takes none");
+                    _pos++;
+                    if (IsSym(")") || GoesOnInAggregate() || IsWord("last")) throw Here($"after `weight`, what each row counts for, a column or a formula of the row: avg({averaged} weight qty)");
+                    var weight = Coalesce();
+                    if (IsWord("weight")) throw Here($"an average has one weight: of two together, their product, avg({averaged} weight A * B)");
+                    if (IsSym(",")) throw Here($"avg(A, B, …) is of the values written, on the row, and `weight` of the rows of a column: avg({averaged} weight {_text[weight.Start..weight.End]}) alone, with what is said of its rows after it");
+                    arg = new CallExpr(Weighted, false, [arg, weight], null, null, [], null, arg.Start, weight.End);
+                }
             }
             // percentile(ms, 95%): which percentile, after the column and all that is said of its rows, as the condition
             // of `all` and the column of `largest` are: what an aggregate goes over and its clauses come first, then a

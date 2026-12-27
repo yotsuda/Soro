@@ -1311,6 +1311,31 @@ public sealed partial class Workbook
     // `check NAME`, `check EXPRESSION` as a question: not a table named `check` asked of (`check where …`).
     static readonly Regex ClaimAsked = new(@"^\s*check\s+(?!(?:overview|show|where|around|marked|at|sort|top|col|by|having|after|before|during)\b)\S", RegexOptions.CultureInvariant);
 
+    // `solve NAME`, quoted or asked: the name, where the book has no table called `solve` (that one is asked of as any
+    // table, `solve where …`, and a column alone after it is shown by `show`).
+    static readonly Regex SolveAsked = new(@"^\s*solve\s+([\p{L}_][\p{L}\p{Nd}_]*)\s*$", RegexOptions.CultureInvariant);
+
+    string? SolveNamed(string question) =>
+        SolveAsked.Match(question) is { Success: true } named && Lexer.IsName(named.Groups[1].Value) && FindTable("solve") == null ? named.Groups[1].Value : null;
+
+    // Whether a quote of a page is a claim of it, with a sign: `check …`, and a solve by its name.
+    bool Claims(string question) => Regex.IsMatch(question.TrimStart(), @"^check\s") || SolveNamed(question) is { } solved && Decl.Solves.Any(d => d.Name == solved);
+
+    // A solve asked as a page says it, `solve NAME`: its lines, what the page would show, and each of its conditions
+    // with the two sides as they stand.
+    string SolveStanding(string question)
+    {
+        var answer = QuotedNow(question, code: true);
+        if (answer.Unanswered is { } why && why != NotSo) return No(why);
+        var decl = Decl.Solves.First(d => d.Name == SolveNamed(question));
+        var state = Solver.State(this, decl);
+        var said = new StringBuilder($"{question.Trim()}   ({WrittenAt(decl.At)})\n  => {answer.Text}");
+        if (decl.Sense != null) said.Append($"\n  {decl.Sense} {decl.Objective}: {state.Objective}");
+        foreach (var c in state.Conditions) said.Append($"\n  {(c.Holds ? "✓" : "✗")} {c.Condition.Text.Trim()}: {c.Says}");
+        said.Append("\n  (as the values of the book stand: whether better ones are to be found is asked of soro_solve)");
+        return said.ToString();
+    }
+
     // A claim asked as a page says it, `check NAME` of a check of the book or `check EXPRESSION`: its sign as the page
     // would show it (with what `show` puts beside it), and what the finding of the page would say of it: the rows it
     // is not so of, the first of them and the question that lists them; that it is a claim of nothing, or may say less
@@ -1347,6 +1372,7 @@ public sealed partial class Workbook
         string text = q.Text;
         // (Several with commas between them are each asked, below.)
         if (ClaimAsked.IsMatch(text) && FindTable("check") == null && BookParser.SplitOutside(text, ',') is not { Count: > 1 }) return Claimed(text.Trim());
+        if (SolveNamed(text) != null) return SolveStanding(text);
         // (What is wrong with how it is written, as the check before the files are read says it: WrongWritten.)
         if (WrongWritten(q, name => FindTable(name) != null) is { } written) return No(written);
         // (Before the rows about moments: `… by 元 around …` counts those rows by a column.)
@@ -2178,7 +2204,7 @@ public sealed partial class Workbook
         {
             var answer = Quoted(question, code);
             // (What the text claims, counted: said with the checks of the book. §11.153.)
-            if (Regex.IsMatch(question.TrimStart(), @"^check\s") && (answer.Unanswered == null || answer.Unanswered == NotSo))
+            if (Claims(question) && (answer.Unanswered == null || answer.Unanswered == NotSo))
             {
                 claims++;
                 if (answer.Unanswered == null) held++;
@@ -2195,7 +2221,7 @@ public sealed partial class Workbook
             else if (answer.Weak is { } weak) failed.Add((of, "SR282", Severity.Info, $"a text's claim may say less than its sentence: {weak}"));
             else if (CutIn(question) is { } cut) failed.Add((of, "SR258", Severity.Info, cut.TrimStart('(').TrimEnd(')')));
             // (For a reader: a claim that holds without its ✓, and the space before it with it.)
-            string said = !marks && answer.Unanswered == null && Regex.IsMatch(question.TrimStart(), @"^check\s") && new[] { Doubted, "✓", NotTold }.FirstOrDefault(answer.Text.EndsWith) is { } sign
+            string said = !marks && answer.Unanswered == null && Claims(question) && new[] { Doubted, "✓", NotTold }.FirstOrDefault(answer.Text.EndsWith) is { } sign
                 ? answer.Text[..^sign.Length].TrimEnd() : answer.Text;
             // (Its footnote, for a reader: of what was answered, and of a claim that does not hold. Not of a claim that holds
             // on a line of its own, which is nothing.)
@@ -3343,6 +3369,32 @@ public sealed partial class Workbook
             if (_making is { } other) other.Loose = true;
             var (book, wrong) = Variants.BookOf(this, scenario);
             return book == null ? Failed(wrong!) : book.QuotedText(quoted, code, unanswered);
+        }
+        // `{{ solve 配分 }}`: how a `solve` of the book stands with the values the book has, as a claim of the page: what
+        // it makes large or small came to and a ✓ where its conditions all hold, a ✗ with the first that does not
+        // where one does not (a finding then, SR264). Not that nothing better is to be found: the book does not solve
+        // as it calculates, and says what stands written. (Every other thing with a name was quoted by it, a fit, a
+        // chart, a check; of a solve the conditions were written again as checks, to be changed in two places.
+        // Review of the grammar of 2026-12-27; DESIGN.md §11.496.)
+        if (SolveNamed(written) is { } solved)
+        {
+            // (Which solves the book has, and what their lines say, is read off the book as it stands, as of a check by its name.)
+            if (_making is { } standing) standing.Loose = true;
+            if (Decl.Solves.FirstOrDefault(d => d.Name == solved) is not { } decl)
+                return Failed($"the book has no solve named '{solved}'{Meant(solved, Decl.Solves.Select(d => d.Name))}");
+            var state = Solver.State(this, decl);
+            if (state.Wrong is { } unsolved) return Failed($"solve {solved}: {unsolved}");
+            if (state.Conditions.Where(c => !c.Holds).ToList() is { Count: > 0 } unheld)
+            {
+                // (The two sides as they stand, with the sign that is so of them: `470万円 > 450万円` of `総費用 <= 450万円`.)
+                string op = unheld[0].Condition.Op, against = op switch { "<=" => ">", ">=" => "<", _ => "!=" };
+                int at = unheld[0].Says.IndexOf($" {op} ", StringComparison.Ordinal);
+                string stands = at < 0 ? unheld[0].Says : $"{unheld[0].Says[..at]} {against} {unheld[0].Says[(at + op.Length + 2)..]}";
+                unanswered[0] = NotSo;
+                unanswered[1] = $"`{unheld[0].Condition.Text.Trim()}` is not so: {stands}{(unheld.Count > 1 ? $" (and {unheld.Count - 1} more of its {state.Conditions.Count} conditions)" : "")}";
+                return $"✗ ({Plain(stands)})";
+            }
+            return state.Objective is { } came ? Signed(Plain(came.Trim()), "✓") : "✓";
         }
         // `{{ check EXPRESSION }}`, `{{ check NAME }}`: what a sentence claims, held against the data: ✓ where it
         // holds, ✗ where it does not (a finding then, SR264). The numbers of a page were quoted and its sentences were
@@ -4608,7 +4660,7 @@ public sealed partial class Workbook
         if (Several(text) is { } several) return several.Select(Unreadable).ToList() is var apart && apart.All(bad => bad != null) ? apart[0] : null;
         if (AsSqlOrders(text) is { } sql) return sql;
         // (A claim, `check NAME` or `check EXPRESSION`: read as a page reads it, which says what is wrong with it. Claimed.)
-        if (ClaimAsked.IsMatch(text)) return null;
+        if (ClaimAsked.IsMatch(text) || SolveAsked.IsMatch(text)) return null;
         // (Formulas, and a question of rows after them: each. Which names are tables is not known here.)
         // (A second question is refused once the tables are known: Query. What it says of the first alone would be wrong.)
         var q = Question.Read(text);

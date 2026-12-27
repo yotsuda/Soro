@@ -394,7 +394,7 @@ public class CompletionAuditTests
         }
         // The words of a solve; after `vary`, the values that are numbers written in the book (not those calculated,
         // nor one the line has); in a condition and after `maximize`, what a formula is made of.
-        Assert.Equal("vary maximize minimize subject to", await Offered(book + "solve more\n  "));
+        Assert.Equal("vary maximize minimize subject to note", await Offered(book + "solve more\n  "));
         Assert.Equal("price sold", await Offered(book + "solve more\n  vary "));
         Assert.Equal("sold", await Offered(book + "solve more\n  vary price, "));
         Assert.Contains("profit", (await Offered(book + "solve more\n  maximize ")).Split(' '));
@@ -433,10 +433,10 @@ public class CompletionAuditTests
         }
         // Under a scenario: its words; after `given`, the values of the book; after `=`, what a formula is made of.
         // Under a test: its two words, the values after `given`, a formula after `expect`.
-        Assert.Equal("given exclude none", await Offered(book + "scenario more\n  "));
+        Assert.Equal("given exclude none note", await Offered(book + "scenario more\n  "));
         Assert.Equal("sales rate profit", await Offered(book + "scenario more\n  given "));
         Assert.Contains("sum", (await Offered(book + "scenario more\n  given sales = ")).Split(' '));
-        Assert.Equal("given expect", await Offered(book + "test more\n  "));
+        Assert.Equal("given expect note", await Offered(book + "test more\n  "));
         Assert.Equal("sales rate profit", await Offered(book + "test more\n  given "));
         Assert.Contains("profit", (await Offered(book + "test more\n  given sales = 1\n  expect ")).Split(' '));
     }

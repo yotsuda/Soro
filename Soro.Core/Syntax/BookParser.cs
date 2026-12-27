@@ -1364,9 +1364,11 @@ public static partial class BookParser
                 {
                     // (`exclude none`: the book as if no cell were left out, beside it. Soro-Lab F0028.)
                     if (body.Trim() == "exclude none") scenario.KeepExcluded = true;
+                    // (`note "…"`: what the scenario is for, as under a table: DESIGN.md §11.497.)
+                    else if (keyword == "note") scenario.Note = Said(keyword, rest);
                     else if (keyword == "exclude") throw new SyntaxException("under a scenario, `exclude none`: the book with every cell its tables leave out used again");
                     else if (!Given(s, keyword, body, rest, scenario.Sets, scenario.Rows, "scenario"))
-                        throw new SyntaxException($"under a scenario, each thing it gives is a line `given …`: {GivenHow}; and `exclude none`");
+                        throw new SyntaxException($"under a scenario, each thing it gives is a line `given …`: {GivenHow}; and `exclude none`, `note \"…\"`");
                 }
                 else if (_current is TestDecl test)
                 {
@@ -1376,8 +1378,9 @@ public static partial class BookParser
                         if (rest.Length == 0) throw new SyntaxException("`expect` says what must hold on its own line, a line for each: expect A = B (any condition, as a `check` says one)");
                         test.Expect.Add(s.Read("expect", () => Expectation.Read(rest, s)));
                     }
+                    else if (keyword == "note") test.Note = Said(keyword, rest);
                     else if (!Given(s, keyword, body, rest, test.Given, test.Rows, "given"))
-                        throw new SyntaxException($"under a test, a line each: `given …` ({GivenHow}) and `expect CONDITION` (what must hold then)");
+                        throw new SyntaxException($"under a test, a line each: `given …` ({GivenHow}) and `expect CONDITION` (what must hold then); and `note \"…\"`");
                 }
                 else if (_current is SolveDecl solve)
                 {
@@ -1413,8 +1416,9 @@ public static partial class BookParser
                                 if (rest.Length <= 2) throw new SyntaxException($"`subject to` says its condition on its own line: {subjectHow}");
                                 solve.Conditions.Add(s.Read("subject", () => SolveCondition.Read(rest[3..].Trim(), s)));
                                 break;
+                            case "note": solve.Note = Said(keyword, rest); break;
                             default:
-                                throw new SyntaxException($"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to)");
+                                throw new SyntaxException($"unknown keyword '{keyword}' under solve (vary, maximize, minimize, subject to, note)");
                         }
                     }
                 }

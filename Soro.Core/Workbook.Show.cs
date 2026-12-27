@@ -172,8 +172,13 @@ public sealed partial class Workbook
         foreach (var d in Decl.Charts)
             if (Named(d.Name, d.At, taken) && Source(d.Source, d.At) is { } t
                 // (All it says under it: a title changed, or the column a line is drawn of, left the chart of the version before.)
+                // (And whether it says its kind and its columns at all, which a finding is of: `kind bar` taken out left
+                // the kind what it was, bars, and the chart of the version before, with no word that it says none. So with
+                // the bins of a histogram, the bars of how far off, and the axes in powers of ten. Random edits, number
+                // 1975; DESIGN.md §11.501.)
                 && Made(new LeafKey("chart", d.Name, t.Key), new Green(d.At, d.Kind, d.Colors ?? Decl.Colors, d.Style ?? Decl.Style, string.Join("\u001f", d.Values), d.By, d.X, d.Note, AsShown,
-                        string.Join("\u001f", d.Lines), string.Join("\u001f", d.Fits), d.Title, d.XLabel, d.YLabel, d.XMin, d.YMin, string.Join("\u001f", d.Legend)),
+                        string.Join("\u001f", d.Lines), string.Join("\u001f", d.Fits), d.Title, d.XLabel, d.YLabel, d.XMin, d.YMin, string.Join("\u001f", d.Legend),
+                        d.KindAt != null, d.YSaid, d.Bins, d.BinsUnit, string.Join("\u001f", d.Errors), d.XLog, d.YLog),
                     () => { Note(t.Rows); Listed(FactKey.Columns, t); Listed(FactKey.Keys, t); foreach (var c in t.Columns) Note(t, c); return Draw(d, t); }) is { } chart)
             {
                 Charts.Add(chart);

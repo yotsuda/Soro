@@ -123,7 +123,7 @@ public sealed record BookModel(string? Title, List<ValueModel> Values, List<Tabl
             // The solves, as the book stands: whether each one's conditions hold with the values written, and what its objective comes to.
             Solves = wb.Decl.Solves.Count == 0 ? null : [.. Solver.States(wb).Select(s => new SolveModel(s.Decl.Name, wb.LineShown(s.Decl.At), s.Wrong == null && s.Holds, s.Wrong,
                 s.Decl.Objective == null ? null : $"{s.Decl.Sense} {s.Decl.Objective}" + (s.Objective == null ? "" : $" = {s.Objective}"),
-                [.. s.Conditions.Select(c => new SolveConditionModel(c.Condition.Text, wb.LineShown(c.Condition.At), c.Holds, c.Says))]))],
+                [.. s.Conditions.Select(c => new SolveConditionModel(c.Condition.Text, wb.LineShown(c.Condition.At), c.Holds, c.Says))]) { Note = s.Decl.Note })],
         };
     }
 
@@ -164,7 +164,11 @@ public sealed record TableFilter(int Total, IReadOnlyList<ColumnFilter> Filters,
 /// the bottom, <paramref name="Categories"/> are its marks; each series has a number for each, or null.
 /// </summary>
 /// <summary>A `solve` as the book stands, for the preview: its conditions (each with both its sides), and whether they hold.</summary>
-public sealed record SolveModel(string Name, int Line, bool Holds, string? Wrong, string? Objective, List<SolveConditionModel> Conditions);
+public sealed record SolveModel(string Name, int Line, bool Holds, string? Wrong, string? Objective, List<SolveConditionModel> Conditions)
+{
+    /// <summary>Its `note`: what is asked and why.</summary>
+    public string? Note { get; init; }
+}
 public sealed record SolveConditionModel(string Text, int Line, bool Holds, string Says);
 
 public sealed record ChartModel(string Name, int Line, string Source, string? Note, string Kind, string X, List<string> Categories, List<ChartSeries> Series, string Unit, List<TextModel>? Texts = null)

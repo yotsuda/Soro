@@ -483,14 +483,14 @@ public sealed partial class Workbook
     }
 
     // The functions whose arguments are each worked out where the function stands, whatever they come to.
-    static readonly HashSet<string> OfTheRow = ["if", "abs", "round", "floor", "ceil", "mod", "sqrt", "exp", "ln", "log10", "ended", "lineHas", ".at", ".xAt", ".xAtError", ".inRange"];
+    static readonly HashSet<string> OfTheRow = ["if", "abs", "round", "floor", "ceil", "mod", "sqrt", "exp", "ln", "log10", "ended", "lineHas", ".at", ".xAt", ".xAtError", ".inRange", ExprParser.Weighted];
 
     // The functions Scalar knows by their names (those it takes by their shape, the words of time, `in` and the values
     // side by side, are told before). Made when first asked for: of lists of other files of this class.
     static HashSet<string>? _scalars;
     static HashSet<string> Scalars => _scalars ??=
     [
-        .. PlaceFunctions, .. TextFunctions, "formula", "lineHas", "rowOf", "above", "if", "agree", "compared", "differing", ExprParser.RowsBegan, "ended", "abs", "round", "floor", "ceil", "mod",
+        .. PlaceFunctions, .. TextFunctions, "formula", "lineHas", "rowOf", "above", "if", "agree", "compared", "differing", ExprParser.RowsBegan, ExprParser.Weighted, "ended", "abs", "round", "floor", "ceil", "mod",
         "workday", "workdays", "isWorkday", "sqrt", "pi", "exp", "ln", "log10", "asof", "month", "year", "day", "hour", "minute", "second", "weekday", "week", "yearMonth", ".at", ".xAt", ".xAtError", ".inRange",
     ];
 

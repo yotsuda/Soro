@@ -198,6 +198,8 @@ public static partial class TextReport
             rest.AppendLine();
             rest.AppendLine($"scenarios: {compared.Columns.Count - 2} beside the book as written, {compared.Rows.Count} values that differ");
             Plain(rest, compared.Columns, compared.Right, [.. compared.Rows.Take(Math.Max(maxRows, 50))], compared.Rows.Count);
+            // (What each is for, where it says: its `note`.)
+            foreach (var s in wb.Decl.Scenarios.Where(s => s.Note != null)) rest.AppendLine($"  {s.Shown}: {s.Note}");
         }
 
         foreach (var p in wb.Decl.Pages)
@@ -334,6 +336,8 @@ public static partial class TextReport
             foreach (var t in tests)
             {
                 sb.AppendLine($"  {(t.Passed ? "✓" : "✗")} {t.Decl.Shown}{(t.Wrong == null ? "" : ": " + t.Wrong)}");
+                // (Why it is tested, where it does not pass: its `note`.)
+                if (!t.Passed && t.Decl.Note is { } why) sb.AppendLine($"      ({why})");
                 foreach (var c in t.Expect.Where(c => !c.Holds))
                 {
                     sb.AppendLine($"      expected {c.Condition.Text}, but it is {c.Says}");

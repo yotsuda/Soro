@@ -2304,10 +2304,10 @@ public sealed partial class Workbook
         "if", "round", "floor", "ceil", "abs", "workday", "workdays", "isWorkday", "mod", "sqrt", "pi", "exp", "ln", "log10", "text", "number", "int", "timespan", "date", "datetime", "len", "trim", "lower", "upper", "left", "right", "mid",
         "replace", "match", "matchAll", "matchCount", "find", "leftOf", "rightOf", "leftOfLast", "rightOfLast", "bracket", "rowOf", "above", "hex", "shape", "level", "exception", "exceptionType", "secret", "firstLine", "body", "file", "stem", "series", "ext", "path", "folder", "folderPath",
         "fileDate", "line", "lineCount", "source", "formula", "asof", "any", "all", "none", "first", "last", "largest", "smallest", "sum", "count", "avg", "min", "max", "median", "product", "countNumbers",
-        "countDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "changed", "rank",
+        "countDistinct", "list", "listDistinct", "stdev", "stdevp", "var", "varp", "only", "percentile", "cumsum", "prev", "next", "changed", "rank",
     ];
 
-    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, int, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, exceptionType, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, any, all, none (none(TABLE where …)), first and last (a row: first(TABLE where …).COLUMN, .at), largest, smallest (a row: largest(TABLE where …, COLUMN)), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countNumbers, countDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, changed, rank";
+    internal const string Functions = "if, round, floor, ceil, abs, workday, workdays, isWorkday, mod, sqrt, pi, exp, ln, log10, text, number, int, timespan, date, datetime, len, trim, lower, upper, left, right, mid, replace, match, matchAll, matchCount, find, leftOf, rightOf, leftOfLast, rightOfLast, bracket, rowOf, above, hex, shape, level, exception, exceptionType, secret, firstLine, body, file, stem, series, ext, path, folder, folderPath, fileDate, line, lineCount, source, formula, asof, any, all, none (none(TABLE where …)), first and last (a row: first(TABLE where …).COLUMN, .at), largest, smallest (a row: largest(TABLE where …, COLUMN)), and the aggregates sum, count, avg, min, max, median, only, first(COLUMN), last(COLUMN), product, countNumbers, countDistinct, list, listDistinct, stdev, stdevp, var, varp, percentile, cumsum, prev, next, changed, rank";
 
     // `after ROW`, `before TIME` in `first(…)` and `last(…)`: whether the row asked of comes after (before) that row or
     // that time, by the time of its table (the column it is sorted by, or its first of times). Later, not at the same
@@ -5833,6 +5833,8 @@ public sealed partial class Workbook
                 return Eval(c.Args[^1], ctx);
             }
             case "agree": return Agree(c);
+            // (What an average gathers with its weights, which the average reads as the two it is: no value by itself.)
+            case ExprParser.Weighted: return Err("SR216", $"`weight` is of the rows an average goes over: avg({(c.Args.Count == 2 ? $"{ctx.Formula.Slice(c.Args[0])} weight {ctx.Formula.Slice(c.Args[1])}" : "VALUE weight WEIGHT")})");
             // (Of a pivot, its column of when each row began: BookParser.RowsBegan. DESIGN.md §11.453.)
             case ExprParser.RowsBegan:
             {
@@ -5951,7 +5953,10 @@ public sealed partial class Workbook
                     digits = (int)dn.N;
                 }
                 if (v is not NumberValue n) return Err("SR303", $"round needs a number, but '{Text(0)}' is {Kind(v)}: of a time or a length, say the step, round({Text(0)}, 5min)");
-                return n with { N = Math.Round(n.N, digits, MidpointRounding.AwayFromZero) };
+                decimal rounded = Math.Round(n.N, digits, MidpointRounding.AwayFromZero);
+                // (Whether it changed its number: noted for what looks for a `round` that changes none, see RoundsNothing.)
+                if (digits > 0) t_rounded?.Add((c, n, rounded != n.N));
+                return n with { N = rounded };
             }
             // The value cut down to a step: of a time, the start of its slot (`floor(時刻, 5min)`: 10:07:42 is 10:05:00, the
             // slots counted from the day's midnight); of a length, of a number, the multiple of the step at or below it
@@ -6594,7 +6599,7 @@ public sealed partial class Workbook
         // (Which rows the table has is read: an aggregate over them is of them all, not of the row asking.)
         Note(source.Rows);
         if (call.Arg == null && call.Name is not ("count" or "rank")) return Err("SR216", $"'{call.Name}' needs something to work on: {call.Name}(COLUMN)");
-        if (call.Sort != null && !window && call.Name is not ("first" or "last")) return Err("SR214", "'sort' belongs to cumsum, prev, next, rank, first and last, and to an aggregate of the `last` rows, where the order of the rows matters");
+        if (call.Sort != null && !window && call.Name is not ("first" or "last" or "list" or "listDistinct")) return Err("SR214", "'sort' belongs to cumsum, prev, next, rank, first and last, to list and listDistinct, and to an aggregate of the `last` rows, where the order of the rows matters");
 
         // A plain column (金額, or 取引.金額 of the table being read) is read straight from its cells;
         // anything more is calculated on each row.
@@ -6960,7 +6965,7 @@ public sealed partial class Workbook
         // Rows found by where a time or a value falls among the rows in order (KeptInTime, KeptByOrder): what a column of
         // them adds up to, and its least and most, are told from the rows in that order, with no cell of them read.
         // (Of a formula of the rows too, `sum(price * qty after 時刻)`: worked out for each row once, and told as a column is.)
-        if (rows.Count > 0 && call.Name is "count" or "sum" or "avg" or "min" or "max"
+        if (rows.Count > 0 && call.Name is "count" or "sum" or "avg" or "min" or "max" && call.Arg is not CallExpr { Name: ExprParser.Weighted }
             && (rows is ArraySegment<int> or RowsApart) && (rows is RowsApart apart ? apart.Found : (ArraySegment<int>)rows) is { Array: { } all } found
             && (direct != null || call.Arg != null && OfItsRows(source, call.Arg, ctx)))
         {
@@ -7908,22 +7913,7 @@ public sealed partial class Workbook
                 order = [.. listed.Where(among.Contains)];
             }
         }
-        if (call.Sort != null)
-        {
-            var col = source.Find(call.Sort);
-            if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
-            var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
-            // (A row with nothing there has no place in the order, as of `first(TABLE … sort …)` and `largest`.)
-            if (keys.Values.FirstOrDefault(k => k is ErrorValue) is { } failed) return failed;
-            bool bad = !InOneOrder(keys.Values);
-            order = [.. order.Where(r => keys[r] is not EmptyValue).Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
-            {
-                var o = Order(keys[p.r], keys[q.r]);
-                if (o == null) bad = true;
-                return o is int k && k != 0 ? k : p.i.CompareTo(q.i);
-            })).Select(x => x.r)];
-            if (bad) return Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty");
-        }
+        if (SortedBy(call, source, ref order) is { } unsorted) return unsorted;
         for (int i = 0; i < order.Count; i++)
         {
             var v = At(order[call.Name == "first" ? i : order.Count - 1 - i]);
@@ -7932,12 +7922,56 @@ public sealed partial class Workbook
         return EmptyValue.Instance;
     }
 
+    // The rows in the order of what an aggregate's `sort` names (`first(版 sort 時刻)`, `list(版 sort 時刻 desc)`): by that
+    // column, rows of the same in the order they came in; a row with nothing there has no place, as of `first(TABLE …
+    // sort …)` and `largest`. No `sort`: as they are. An answer: what cannot be put in order.
+    Value? SortedBy(CallExpr call, TableData source, ref IReadOnlyList<int> order)
+    {
+        if (call.Sort == null) return null;
+        var col = source.Find(call.Sort);
+        if (col == null) return Err("SR213", $"'{source.Name}' has no column '{SortSaid(call.Sort)}' to sort by (columns: {ColumnNames(source)})");
+        var keys = order.ToDictionary(r => r, r => InOrder(Read(source, r, col)));
+        if (keys.Values.FirstOrDefault(k => k is ErrorValue) is { } failed) return failed;
+        bool bad = !InOneOrder(keys.Values);
+        order = [.. order.Where(r => keys[r] is not EmptyValue).Select((r, i) => (r, i)).OrderBy(x => x, Comparer<(int r, int i)>.Create((p, q) =>
+        {
+            var o = Order(keys[p.r], keys[q.r]);
+            if (o == null) bad = true;
+            return o is int k && k != 0 ? call.Desc ? -k : k : p.i.CompareTo(q.i);
+        })).Select(x => x.r)];
+        return bad ? Err("SR303", $"cannot sort by '{SortSaid(call.Sort)}': its cells must all be numbers, dates, months or text, and none empty") : null;
+    }
+
+    // `list(版)`, `listDistinct(file)`: the values the rows hold, said one after another with a comma between: every one
+    // of them in the order of the rows (`sort`: in a column's), or each once, where it came first. As each is shown;
+    // an empty cell is none of them, and of no values the list is empty. What a group had was told by how many
+    // (`countDistinct`), by one of them (`first`, `only`) or by a table of its own: the versions of a run, the files of
+    // a failure, in the one cell of its row. Review of the grammar of 2026-12-27; DESIGN.md §11.499.
+    Value ListOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
+    {
+        if (SortedBy(call, source, ref rows) is { } unsorted) return unsorted;
+        var said = new List<string>();
+        var seen = call.Name == "listDistinct" ? new HashSet<string>(StringComparer.Ordinal) : null;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int r = rows[i];
+            var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+            if (v is ErrorValue) return v;
+            // (What is there: not an empty cell, nor the text "", which says as little. The same once, as `=` has them the same.)
+            if (Blank(v) || seen != null && !seen.Add(Identity(v))) continue;
+            said.Add(Format(v).Trim());
+        }
+        return said.Count == 0 ? EmptyValue.Instance : new TextValue(string.Join(", ", said));
+    }
+
     Value AggregateOver(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
         if (call.Name is "first" or "last" or "only") return OneOf(call, ctx, source, rows, direct);
+        if (call.Name is "list" or "listDistinct") return ListOf(call, ctx, source, rows, direct);
         if (call.Name == "count" && TruthCountedWrong(call, ctx.Formula, source) is { } truth) return truth;
         if (PlaceOrderedWrong(call, ctx.Formula, source) is { } placed) return placed;
         if (direct != null && rows is AllRows && !call.OfARun && ByChunks(call.Name, source, direct) is { } quick) return quick;
+        if (call.Arg is CallExpr { Name: ExprParser.Weighted } weighted) return WeightedAverage(weighted, ctx, source, rows);
 
         var values = new List<Value>(rows.Count);
         int empties = 0, firstEmpty = -1;
@@ -8236,6 +8270,76 @@ public sealed partial class Workbook
                 try { return new NumberValue(sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2, unit, percent); }
                 catch (OverflowException) { return Err("SR303", $"the {name} of '{text}' is too large a number"); }
         }
+    }
+
+    // `avg(単価 weight 数量)`: what the values come to with each row counted for as much as its weight, the sum of value ×
+    // weight over the sum of the weights. Its kind is the values' own (their unit, a percentage, a length of time), as a
+    // plain average's is: the weights say only how much each counts against the others, so they are of one kind (numbers
+    // of one unit, or lengths of time: `avg(負荷 weight 所要)`, the average over the time), none of them under nought. A
+    // row of weight 0 counts for nothing; with nothing weighed, the average is empty, as of no rows. A row whose value
+    // is empty is said, as a plain average says it; so is one whose weight is empty, which is not nought: the average
+    // written as `sum(x * w) / sum(w)` left out the one and took in the other without a word. DESIGN.md §11.495.
+    Value WeightedAverage(CallExpr of, Ctx ctx, TableData source, IReadOnlyList<int> rows)
+    {
+        Expr what = of.Args[0], weight = of.Args[1];
+        string text = ctx.Formula.Slice(what), by = ctx.Formula.Slice(weight);
+        var values = new List<Value>(rows.Count);
+        var weights = new List<decimal>(rows.Count);
+        int empties = 0, firstEmpty = -1, unweighed = 0, firstUnweighed = -1;
+        Value? told = null;
+        (Value Weight, int Row)? under = null;
+        for (int i = 0; i < rows.Count; i++)
+        {
+            int r = rows[i];
+            var on = ctx.Inner(source, r);
+            var v = Eval(what, on);
+            if (v is ErrorValue) return v;
+            var w = Eval(weight, on);
+            if (w is ErrorValue) return w;
+            if (v is EmptyValue) { if (empties++ == 0) firstEmpty = r; continue; }
+            if (w is EmptyValue) { if (unweighed++ == 0) firstUnweighed = r; continue; }
+            if (w is not (NumberValue or SpanValue)) return Err("SR303", $"a weight is a number or a length of time, but '{by}' is {Kind(w)}");
+            // (Each against the first that tells its kind, as the numbers added up are.)
+            if (told != null && (told is SpanValue != w is SpanValue || told is NumberValue before && w is NumberValue now && !Unit.Compatible(before.Unit, now.Unit)))
+                return Err("SR302", $"the weights of an average are of one kind, and '{by}' is {Kind(told)} and {Kind(w)}");
+            if (told is null or NumberValue { Unit.IsAny: true }) told = w;
+            decimal n = w is NumberValue number ? number.N : (decimal)((SpanValue)w).S.Ticks / TimeSpan.TicksPerSecond;
+            if (n < 0) under ??= (w, r);
+            values.Add(v);
+            weights.Add(n);
+        }
+        if (empties > 0)
+            return Err("SR306", $"{empties} of the {rows.Count} values of '{text}' are empty (the first is row {Quote(RowLabel(source, firstEmpty))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{text} ?? <value>' to count them, or 'where {text} is not empty' to leave them out");
+        if (unweighed > 0)
+            return Err("SR306", $"{unweighed} of the {rows.Count} weights '{by}' are empty (the first is row {Quote(RowLabel(source, firstUnweighed))} of '{source.Name}'), and an empty cell is not zero: fill them in, write '{by} ?? 0' for those rows to count for nothing, or 'where {by} is not empty' to leave them out");
+        if (under is var (less, at))
+            return Err("SR303", $"a weight is 0 or more, and '{by}' is {Format(less)} (row {Quote(RowLabel(source, at))} of '{source.Name}')");
+
+        try
+        {
+            decimal all = weights.Sum();
+            if (all == 0) return EmptyValue.Instance;
+            // (Lengths of time are averaged as numbers are; a nought of no unit yet among them is no time at all: Combine.)
+            if (values.Any(v => v is SpanValue) && values.All(v => v is SpanValue || Unsettled(v)))
+            {
+                decimal ticks = 0;
+                for (int i = 0; i < values.Count; i++) if (values[i] is SpanValue span) ticks += span.S.Ticks * weights[i];
+                return new SpanValue(TimeSpan.FromTicks((long)(ticks / all)));
+            }
+            NumberValue? said = null;
+            decimal sum = 0;
+            bool percent = true;
+            for (int i = 0; i < values.Count; i++)
+            {
+                if (values[i] is not NumberValue n) return Err("SR303", $"avg needs numbers, but '{text}' is {Kind(values[i])}");
+                if (said != null && !Unit.Compatible(said.Unit, n.Unit)) return Err("SR302", $"avg cannot mix {Kind(said)} and {Kind(n)} in '{text}'");
+                if (!n.Unit.IsAny) said ??= n;
+                percent &= n.Percent;
+                sum += n.N * weights[i];
+            }
+            return new NumberValue(sum / all, said?.Unit ?? Unit.Any, percent);
+        }
+        catch (OverflowException) { return Err("SR303", $"the avg of '{text}' by the weights '{by}' is too large a number"); }
     }
 
     // The table an aggregate names with one of its columns: 取引 in sum(取引.金額 same 月).

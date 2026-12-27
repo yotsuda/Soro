@@ -186,6 +186,7 @@ public static class Solver
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine($"solve {s.Decl.Name}: vary {string.Join(", ", s.Decl.Vary)}{(s.Wrong != null ? "" : s.Holds ? " — the conditions hold with the values written" : " — NOT met by the values written (solve it: soro solve, or the tool soro_solve)")}");
+        if (s.Decl.Note is { } note) sb.AppendLine($"  ({note})");
         if (s.Wrong != null) sb.AppendLine($"  ! {s.Wrong}");
         if (s.Decl.Objective != null) sb.AppendLine($"  {s.Decl.Sense} {s.Decl.Objective}{(s.Objective == null ? "" : $" = {s.Objective}")}");
         foreach (var c in s.Conditions) sb.AppendLine($"  {(c.Holds ? "✓" : "✗")} {c.Condition.Text}   ({c.Says})");

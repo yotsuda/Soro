@@ -293,6 +293,8 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             case CallExpr c when !c.IsAggregate && c.Name is "abs" or "round" or "floor" or "ceil" && c.Args.Count >= 1: return TimeOf(c.Args[0], s);
             // (What adds up or picks among the cells of a column is what they are: seconds, lengths of time, times.)
             case CallExpr { IsAggregate: true, Name: "sum" or "avg" or "min" or "max" or "median", Arg: { } of, Args.Count: 0 }: return TimeOf(of, s);
+            // (`avg(X weight W)`: what the values are, whatever they are weighed by.)
+            case CallExpr { Name: ExprParser.Weighted, Args: [var averaged, _] }: return TimeOf(averaged, s);
             case CallExpr { Name: "if" } c when c.Args.Count >= 3 && c.Args.Count % 2 == 1:
             {
                 var ways = Enumerable.Range(0, c.Args.Count / 2).Select(i => TimeOf(c.Args[2 * i + 1], s)).Append(TimeOf(c.Args[^1], s)).Distinct().ToList();
@@ -1321,6 +1323,25 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
         }
         if (c.Where != null) conditions.Add($"({Truth(c.Where, inner)})");
         if (Filled(source) is { } filled) conditions.Add(filled);
+
+        // `avg(単価 weight 数量)` of two columns: the sum of their products over the sum of the weights. (An empty cell
+        // among either is said by the book, and would be nought to Excel: the value is written.) DESIGN.md §11.495.
+        if (c.Arg is CallExpr { Name: ExprParser.Weighted, Args: [var averaged, var weight] })
+        {
+            Column? Of(Expr e) => e switch
+            {
+                PathExpr { Segs: [NameSeg only] } => source.Find(only.Name),
+                PathExpr { Segs: [NameSeg of, NameSeg name] } when of.Name == source.Name => source.Find(name.Name),
+                _ => null,
+            };
+            if (Of(averaged) is not { } x || Of(weight) is not { } w) throw No("an average weighted by, or of, a formula: give the formula a column of its own, then avg(COLUMN weight COLUMN)");
+            if (Holds(source, x).Counted != null || Holds(source, w).Counted != null) throw No("lengths of time beside numbers of time among the values or the weights, which Excel holds as days and as numbers");
+            if (Empties(source, x) || Empties(source, w)) throw No("an empty cell among the values or the weights of the average, which Excel would take for nought");
+            string values = Whole(source, x.Name), weights = Whole(source, w.Name);
+            if (conditions.Count == 0) return $"IFERROR(SUMPRODUCT({values},{weights})/SUM({weights}),\"\")";
+            string kept = string.Join("*", conditions);
+            return $"IFERROR(SUMPRODUCT({kept}*{values}*{weights})/SUMPRODUCT({kept}*{weights}),\"\")";
+        }
 
         string? range = null;
         bool read = false, empties = false;

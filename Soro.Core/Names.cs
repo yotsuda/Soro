@@ -55,6 +55,9 @@ public static class Names
         // the page reads it; in a formula after `check` the names are as in any. `{{ g in 予備 }}`: the scenario.
         if (asked && Regex.IsMatch(text[..start], @"\{\{\s*check\s+$") && Regex.IsMatch(text[end..], @"^\s*(?:show\b[^}]*)?\}\}")
             && Line(decl.Checks.Concat(decl.Tables.SelectMany(t => t.Checks)).FirstOrDefault(c => c.Name == word)?.At) is { } claim) return claim;
+        // `{{ solve 配分 }}`: the solve of that name.
+        if (asked && Regex.IsMatch(text[..start], @"\{\{\s*solve\s+$") && Regex.IsMatch(text[end..], @"^\s*\}\}")
+            && Line(decl.Solves.FirstOrDefault(s => s.Name == word)?.At) is { } solve) return solve;
         if (asked && Regex.IsMatch(text[..start], @"\{\{[^}]*\sin\s+$") && Regex.IsMatch(text[end..], @"^\s*\}\}")
             && Line(decl.Scenarios.FirstOrDefault(s => s.Name == word)?.At) is { } scenario) return scenario;
         // The name a line gives what it makes is written there (`check NAME …`, `page NAME`), as a table's is.

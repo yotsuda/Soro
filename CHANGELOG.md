@@ -37,6 +37,32 @@ says its kind and its columns. Some answers change without a word: see
   slope : m/s²`, `value people = 3 : int`. What the formula comes to is held to it and not changed; a solve and a
   scenario that write another number into the line keep it. And `countn` is `countNumbers`, named as
   `countDistinct` is: **a book that writes `countn` is refused.**
+- `[books]` **A weighted average: `avg(price weight qty)`** (DESIGN §11.495, of the same review). Each row counts
+  for as much as its weight, `weight` straight after what is averaged, then `where`, `same` and the rest as ever
+  (`avg(price weight qty same shop)`, a pivot's column, `… by item sort month last 3`). It is of the unit of its
+  values; weighed by lengths of time it is the average over the time (`avg(load weight took)`). A value or a
+  weight that is empty is said, and a weight under nought refused: `sum(price * qty) / sum(qty)` took the weight of
+  a row with no price into what it divided by, without a word. To Excel a formula, of two columns.
+- `[books]` **The values of a group in one cell: `list(version)`, `listDistinct(file)`** (DESIGN §11.499). Every
+  value the rows hold, or each once, a comma between, in the order of the rows or of a column (`list(id sort took
+  desc)`); empty cells are none of them. Which versions a run had, the files of a failure, beside its count in a
+  pivot's row: there was `countDistinct` for how many and `first` or `only` for one.
+- `[books]` **A page says how a solve stands: `{{ solve allocation }}`** (DESIGN §11.496). What it makes large or
+  small and a ✓ where its conditions all hold with the values written; a ✗ and the first that does not, both its
+  sides as they stand (`✗ (470万円 > 450万円)`), where one does not, with a finding (SR264). It is counted with the
+  claims of the page. A solve was the one thing with a name a page could not quote, and its conditions were written
+  a second time as checks. Asked as a question, `solve allocation`, each condition with its sides.
+- `[books]` **`note "…"` under a solve, a scenario and a test** (DESIGN §11.497), as under a table: what is asked
+  and why (said with the solve), what the scenario is for (with the table `scenarios`), why it is tested (where
+  the test fails).
+- `[books]` **A `round` that changes no row is said (SR328)** (DESIGN §11.498). `round(amount, 10)` keeps ten places
+  after the point, and of whole 円 changes nothing: the column was a copy of the one it was to round, where
+  `round(amount, 100)` was refused and told the step. Said where the places are ten or more, or every number
+  whole, with the step that was meant: `round(amount, 10円)`, of a plain number `round(score / 5) * 5`.
+- `[books]` **A line taken out from under a chart is taken out of the chart** (DESIGN §11.501). With `error`, `xlog`,
+  `ylog` or `bins` taken out in the editor, the preview kept the bars of how far off, the axis in powers of ten and
+  the bins until the book was opened again; and `kind bar` taken out was not said to be missing. Found by random
+  edits.
 - `[books]` **`level` is a type of a column** (DESIGN §11.489): `col severity : level` reads the cells of a file's
   column as `level()` writes one (INFO, Information and I are Info), as a format's `{level:level}` does, and they
   are compared by how grave they are. It was read as a unit called "level".

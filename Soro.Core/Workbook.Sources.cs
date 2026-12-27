@@ -97,6 +97,10 @@ public sealed partial class Workbook
                         (chart.Source, null), (string.Join(" ", chart.Fits), null), (string.Join(" ", (chart.Every ? [] : chart.Values).Concat(chart.Lines).Append(chart.X ?? "")), FindTable(chart.Source)));
                 else if (AllChecks().FirstOrDefault(c => c.Check.Name == head) is { Check: { } check } named)
                     Add($"check {head}", $"check {Code(head)}", $"check {Code(head)}: {Code(check.Formula.Text)}", (check.Formula.Text, named.Table == null ? null : FindTable(named.Table)));
+                // (A solve quoted by its name: what it makes large or small, and its conditions, as its lines say them.)
+                else if (Decl.Solves.FirstOrDefault(s => s.Name == head) is { } solve)
+                    Add($"solve {head}", $"solve {Code(head)}", $"solve {Code(head)}: {string.Join(", ", new[] { solve.Sense == null ? null : Code($"{solve.Sense} {solve.Objective}") }.Concat(solve.Conditions.Select(c => Code($"subject to {c.Text.Trim()}"))).OfType<string>())}",
+                        [(solve.Objective, null), .. solve.Conditions.Select(c => ((string?)c.Text, (TableData?)null))]);
                 else if (member == null)
                     foreach (var t in near)
                         if (Column(t, head)) break;
@@ -105,7 +109,7 @@ public sealed partial class Workbook
         foreach (var (there, names) in before) items.Add($"{string.Join(", ", names)}: see note {there}");
         // (The question first, unless it is a name alone, or a check by its name: what that is comes first.)
         string lead = Code(question);
-        if (items.Count > 0 && System.Text.RegularExpressions.Regex.IsMatch(question, @"^(check\s+)?[\p{L}_][\p{L}\p{Nd}_]*$")) lead = "";
+        if (items.Count > 0 && System.Text.RegularExpressions.Regex.IsMatch(question, @"^((?:check|solve)\s+)?[\p{L}_][\p{L}\p{Nd}_]*$")) lead = "";
         string all = string.Join("; ", items) + (more ? "; …" : "");
         return Hidden(lead.Length == 0 ? all + "." : items.Count == 0 ? lead + "." : $"{lead}: {all}.");
     }

@@ -762,6 +762,8 @@ public sealed class ScenarioDecl(string name, Statement at)
     public string? Label { get; init; }
     /// <summary>What it is called where it is shown: its label, else its name.</summary>
     public string Shown => Label ?? name;
+    /// <summary>`note "…"` under it: what it is for, said where its column is shown. DESIGN.md §11.497.</summary>
+    public string? Note { get; set; }
     public List<ValueSet> Sets { get; } = [];
     public List<RowsSet> Rows { get; } = [];
     /// <summary>`exclude none`: every cell the tables leave out (`exclude`) used again.</summary>
@@ -799,6 +801,8 @@ public sealed class TestDecl(string name, Statement at)
     public string? Title { get; init; }
     /// <summary>What it is called where it is shown: its words, else its name.</summary>
     public string Shown => Title ?? name;
+    /// <summary>`note "…"` under it: why it is tested, said with the test where it does not pass. DESIGN.md §11.497.</summary>
+    public string? Note { get; set; }
     public List<ValueSet> Given { get; } = [];
     public List<RowsSet> Rows { get; } = [];
     public List<Expectation> Expect { get; } = [];
@@ -848,6 +852,8 @@ public sealed class SolveDecl(string name, Statement at)
     public Statement? ObjectiveAt { get; set; }
     /// <summary>The conditions, each as written, with its two sides and what stands between them (&lt;=, &gt;=, =).</summary>
     public List<SolveCondition> Conditions { get; } = [];
+    /// <summary>`note "…"` under it: what is asked and why, said where the solve is. DESIGN.md §11.497.</summary>
+    public string? Note { get; set; }
 }
 
 public sealed record SolveCondition(string Text, string Left, string Op, string Right, Statement At)

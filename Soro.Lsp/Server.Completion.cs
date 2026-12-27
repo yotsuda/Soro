@@ -110,11 +110,11 @@ public sealed partial class Server
     [
         ("vary", "the values that may be changed: numbers written in the book (value NAME = 10)"),
         ("maximize", "what is to be as large as it can be: a formula"), ("minimize", "what is to be as small as it can be: a formula"),
-        ("subject to", "a condition, a line for each: subject to A <= B (or A >= B, A = B)"),
+        ("subject to", "a condition, a line for each: subject to A <= B (or A >= B, A = B)"), ("note", "what is asked, and why"),
     ];
     const string GivenFor = "a value of the book as another, a line for each: given NAME = NUMBER; the rows of a table: given TABLE show COLUMN, COLUMN, and `- a, b` under it";
-    static readonly (string Word, string For)[] ScenarioWords = [("given", GivenFor), ("exclude none", "every cell the tables leave out (`exclude`) used again")];
-    static readonly (string Word, string For)[] TestWords = [("given", GivenFor), ("expect", "what must hold then, a line for each: expect A = B (any condition, as a `check` says one)")];
+    static readonly (string Word, string For)[] ScenarioWords = [("given", GivenFor), ("exclude none", "every cell the tables leave out (`exclude`) used again"), ("note", "what the scenario is for")];
+    static readonly (string Word, string For)[] TestWords = [("given", GivenFor), ("expect", "what must hold then, a line for each: expect A = B (any condition, as a `check` says one)"), ("note", "why it is tested")];
     static readonly Dictionary<string, string> ChartLookSays = new()
     {
         ["standard"] = "as it comes: Soro's own, on the ground of the editor",
@@ -221,6 +221,7 @@ public sealed partial class Server
         ("max", "max(column): the largest (of texts: by their letters, so \"25.9.0\" is larger than \"25.10.0\")"), ("min", "min(column): the smallest"), ("median", "median(column): the middle one"),
         ("only", "only(column): the one value the rows hold (the version of a run: only(version)); a mistake that names the rows when they hold more than one"),
         ("product", "product(column): multiplied together"), ("countNumbers", "countNumbers(column): how many are numbers; countNumbers(a, b, c): how many of those values of the row are there"), ("countDistinct", "countDistinct(column): how many different values (on how many days: countDistinct(day))"),
+        ("list", "list(column): the values one after another, a comma between (list(version sort time): in a column's order)"), ("listDistinct", "listDistinct(column): each different value once, a comma between (which files: listDistinct(file))"),
         ("stdev", "stdev(column): the deviation of a sample"), ("stdevp", "stdevp(column): the deviation of all there is"),
         ("var", "var(column): the variance of a sample"), ("varp", "varp(column): the variance of all there is"),
         ("cumsum", "cumsum(column): added up down to this row"), ("prev", "prev(column): the row before (prev(time by thread): of the same thread)"),
@@ -244,7 +245,7 @@ public sealed partial class Server
         ["show"] = "over the groups of a question: only(T show count() by file), max(T show count() by file)",
         ["where"] = "the rows to go over: count(T where level = \"Error\")", ["same"] = "of the rows alike the row named before it, this one where none is: first(logs after spot same file), sum(amount same dept)", ["by"] = "of each value of a column apart: prev(time by writer), all(T by file, any(where failed))",
         ["sort"] = "the order of the rows: first(T sort time), rank(sort amount desc)", ["desc"] = "the other way: the largest first",
-        ["last"] = "the last N rows up to this one: avg(sales sort month last 3)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
+        ["last"] = "the last N rows up to this one: avg(sales sort month last 3)", ["weight"] = "how much each row counts in an average: avg(price weight qty)", ["and"] = "both", ["or"] = "either", ["not"] = "the other way: not has, not in, not A",
         ["in"] = "one of a list: level in (\"Error\", \"Fatal\"); of a unit, the same in another: length in m", ["is"] = "whether a cell holds nothing: is empty, is not empty",
         ["empty"] = "a cell that holds nothing", ["has"] = "holds a text: message has \"timeout\", has any (…), has all (…), has word \"x\"",
         ["any"] = "one of the list: has any (\"429\", \"503\")", ["all"] = "every one of the list: has all (\"a\", \"b\")", ["word"] = "a whole word: has word \"fail\"",
@@ -266,7 +267,7 @@ public sealed partial class Server
             if (before[i] == ')') depth++;
             else if (before[i] == '(' && depth-- == 0)
                 return System.Text.RegularExpressions.Regex.Match(before[..i], @"([\p{L}_][\p{L}\p{N}_]*)\s*$") is { Success: true } m
-                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "none" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countNumbers" or "list";
+                    && m.Groups[1].Value is "count" or "countDistinct" or "sum" or "avg" or "min" or "max" or "median" or "percentile" or "first" or "last" or "any" or "all" or "none" or "largest" or "smallest" or "stdev" or "stdevp" or "var" or "varp" or "product" or "countNumbers" or "list" or "listDistinct";
         }
         return false;
     }
@@ -411,6 +412,9 @@ public sealed partial class Server
             if (System.Text.RegularExpressions.Regex.Match(asked, @"^check\s+([\p{L}_][\p{L}\p{N}_]*)\s+show\s+\p{L}*$") is { Success: true } showNamed
                 && book?.Checks.Any(c => c.Decl.Name == showNamed.Groups[1].Value) == true)
                 return new[] { (object)new { label = "label", kind = 14, detail = "its label and its sign: the label is the sentence", sortText = "0000", insertText = "label" } }.ToList();
+            // (`{{ solve `: the solves of the book, each by its name.)
+            if (System.Text.RegularExpressions.Regex.IsMatch(asked, @"^solve\s+[\p{L}\p{N}_]*$") && book is { Decl.Solves.Count: > 0 } && book.FindTable("solve") == null)
+                return book.Decl.Solves.Select((s, i) => (object)new { label = s.Name, kind = 21, detail = "how the solve stands: what it came to and ✓, or ✗ and the condition that does not hold", sortText = $"{i:D4}", insertText = s.Name }).ToList();
             // (`{{ check CONDITION }}`: a claim, its condition a formula.)
             if (asked.StartsWith("check ", StringComparison.Ordinal)) asked = asked[6..];
             // (The rest is read as a formula written at the margin.)

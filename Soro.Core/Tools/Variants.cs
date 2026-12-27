@@ -204,7 +204,9 @@ public static class Variants
             cells.AddRange(scenarios.Select(s => s.Book == null ? "✗" : Held(s.Book)));
             if (cells.Skip(2).Any(c => c != cells[1])) rows.Add([.. cells]);
         }
-        var table = new ViewTable(Table, scenarios[0].Decl.At, "", null, names, [.. names.Select((_, i) => i > 0)], 1, rows);
+        // (What each scenario is for, where it says, `note "…"` under it: the table's note, as a view's own is.)
+        string? notes = scenarios.Where(s => s.Decl.Note != null).Select(s => $"{s.Decl.Shown}: {s.Decl.Note}").ToList() is { Count: > 0 } said ? string.Join(" · ", said) : null;
+        var table = new ViewTable(Table, scenarios[0].Decl.At, "", notes, names, [.. names.Select((_, i) => i > 0)], 1, rows);
         table.Plain.AddRange(rows);
         return table;
     }

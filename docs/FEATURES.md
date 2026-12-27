@@ -209,7 +209,13 @@ check sum(items.amount) * (1 + taxRate) <= budget
   the editor): the numbers found are written into the book, with what they are (the best there is,
   found, none, no end, not solvable). What is linear in the values is solved to the best, with
   whole numbers where a value says `: int`; one value that makes an equation hold is found when it
-  is not. The preview shows how each solve stands, with a button that solves it.
+  is not. The preview shows how each solve stands, with a button that solves it, and a page says it
+  by the solve's name: `{{ solve allocation }}` is what it makes large and ✓, or ✗ with the condition
+  that does not hold.
+- **A weighted average, and the values of a group in one cell**: `avg(price weight qty)` counts each row
+  for as much as its weight (weighed by a length of time, the average over the time), and says a value
+  or a weight that is empty. `list(version)` and `listDistinct(file)` are the values themselves with
+  commas between, every one or each once: which versions a run had, beside how many.
 - **Sources of different shapes in one table**: `table all from "web.log" as web, "db.csv" as db` puts the
   rows of several files (or tables) one under another, though their columns differ: `col time`, and under it
   `of web = timestamp` and `of db = moment`, says what a column is in each. With `sort time`, the logs of several

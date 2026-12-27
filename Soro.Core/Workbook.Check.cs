@@ -59,6 +59,7 @@ public sealed partial class Workbook
         foreach (var t in Tables) OddLevels(t);
         ZonesApart();
         BeyondFits();
+        RoundsNothing();
 
         foreach (var t in Tables) Totals(t);
 

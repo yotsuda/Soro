@@ -1208,7 +1208,10 @@
         // objective comes to), and the button that solves it: the values found are written into the book.
         for (const s of book.solves || []) {
             const item = el('div', 'item solve ' + (s.wrong ? 'error' : s.holds ? 'ok' : 'warning'));
-            item.append(el('span', 'mark', s.wrong ? '✗' : s.holds ? '✓' : '?'), el('span', 'code', 'solve ' + s.name));
+            // (Its `note`, what is asked and why: over its name, as a table's is over its tab.)
+            const named = el('span', 'code', 'solve ' + s.name);
+            if (s.note) named.title = s.note;
+            item.append(el('span', 'mark', s.wrong ? '✗' : s.holds ? '✓' : '?'), named);
             if (s.objective) item.append(el('code', '', s.objective));
             if (s.wrong) item.append(el('span', 'message', s.wrong));
             for (const c of s.conditions) {

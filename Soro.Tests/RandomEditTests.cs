@@ -898,7 +898,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 44) switch
+                    string line = rng.Next(pivot ? 6 : 47) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
@@ -952,6 +952,10 @@ public class RandomEditTests
                         41 => $"  written {new[] { "+00:00", "+09:00", "local" }[rng.Next(3)]}",
                         // (A column the file may not have: empty where it has none, the file's where it has. DESIGN.md §11.492.)
                         42 => $"  col {(rng.Next(2) == 0 ? Name("m") : c)}?{(rng.Next(3) == 0 ? " : text" : "")}",
+                        // (A weighted average, the values of the rows in one cell, a `round` that may change none: DESIGN.md §11.495, §11.498, §11.499.)
+                        43 => $"  col {Name("f")} = avg({Number(t)} weight {Number(t)}{(rng.Next(2) == 0 ? $" same {c}" : "")})",
+                        44 => $"  col {Name("f")} = {(rng.Next(2) == 0 ? "list" : "listDistinct")}({c}{(rng.Next(2) == 0 ? $" same {c2}" : "")}{(rng.Next(3) == 0 ? $" sort {c2}" : "")})",
+                        45 => $"  col {Name("f")} = round({Number(t)}, {1 + rng.Next(12)})",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
