@@ -178,6 +178,27 @@ public class ContinuationTests
     }
 
     [Fact]
+    public void Where_a_name_is_said_is_found_on_every_line_of_a_statement_and_from_every_line_of_it()
+    {
+        var (wb, text, path, scores) = OpenOver();
+        var lines = text.Split('\n');
+        // (What a renaming changes: the same places.)
+        var renamed = GridEditor.Rename(wb, path, text, scores, "pts", "points").Edits.Select(e => (e.Line, e.Start, e.End)).Order().ToList();
+        Assert.Equal(5, renamed.Count);
+        // Asked on the line that says the column, on a line a statement goes on over, and on the last line of the book.
+        foreach (int line in new[] { 2, 5, 6, 13 })
+            Assert.Equal(renamed, Refactor.Said(wb, text, line, lines[line].IndexOf("pts", StringComparison.Ordinal) + 1).Order());
+        // A name of the book, said on a line its statement goes on over.
+        var (book, over, _, _) = OpenOver("table scores\n  key who\n  col pts : int\n  - a, 85\n\nvalue most = 90\nvalue left = max(\n  most - 5,   // nearly\n  most / 2)\n");
+        Assert.Equal([(5, 6, 10), (7, 2, 6), (8, 2, 6)], Refactor.Said(book, over, 8, 3).Order());
+        // The name at a place (F2): where it stands on its own line; none in a comment.
+        Assert.Equal((8, 2, 6, "most"), Refactor.NameAt(book, over, 8, 3) is { } named ? (named.Line, named.Start, named.End, named.Word) : default);
+        Assert.Equal((5, 6, 9, "pts"), Refactor.NameAt(wb, text, 5, 7) is { } column ? (column.Line, column.Start, column.End, column.Word) : default);
+        Assert.Null(Refactor.NameAt(book, over, 7, 16));
+        Assert.Empty(Refactor.Said(wb, text, 4, lines[4].Length - 1));
+    }
+
+    [Fact]
     public void A_line_put_after_a_statement_over_lines_is_put_after_its_last_and_one_taken_out_goes_whole()
     {
         var (wb, text, path, scores) = OpenOver();

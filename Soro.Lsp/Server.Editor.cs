@@ -204,7 +204,7 @@ public sealed partial class Server
         int row = p.GetProperty("position").GetProperty("line").GetInt32();
         if (row < lines.Length && book.Decl.Uses.FirstOrDefault(u => book.LineOf(u.At) == row + 1) is { At: not null } use && book.UsedPath(use.Written) is { } usedPath && File.Exists(usedPath))
             return new { uri = new Uri(usedPath).AbsoluteUri, range = new { start = new { line = 0, character = 0 }, end = new { line = 0, character = 0 } } };
-        if (NameAt(book, lines, p.GetProperty("position")) is not { Place: var place }) return null;
+        if (NameAt(book, doc.Text, p.GetProperty("position")) is not { Place: var place }) return null;
         // (Of a book used: the place in that book.)
         var there = place.File is { } file && book.Tree.Used.TryGetValue(file, out var used) ? used.Text.Replace("\r\n", "\n").Split('\n') : lines;
         return new
@@ -240,7 +240,7 @@ public sealed partial class Server
             .Select(m => new { range = new { start = new { line = m.Line, character = m.Start }, end = new { line = m.Line, character = m.End } }, kind = 1 }).ToArray();
     }
 
-    static Names.Named? NameAt(Workbook book, string[] lines, JsonElement position) => Names.At(book, lines, position.GetProperty("line").GetInt32(), position.GetProperty("character").GetInt32());
+    static Names.Named? NameAt(Workbook book, string text, JsonElement position) => Refactor.NameAt(book, text, position.GetProperty("line").GetInt32(), position.GetProperty("character").GetInt32());
 
     /// <summary>
     /// Whether the name at a place can be renamed (F2): a column of a table, its word answered. Else an error that says
@@ -251,7 +251,7 @@ public sealed partial class Server
     {
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
-        var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
+        var named = NameAt(book, doc.Text, p.GetProperty("position"));
         if (named is not { Of: not null } && (named == null || !NameOfBook(book, named)))
             throw new LocalRpcException(named == null ? "Only a name can be renamed here: a column's, or one the book gives (a value, a table, a chart, a check)."
                 : $"'{named.Word}' is not a name this renames: a column's, or one the book gives (a value, a mark, a named check, a table, a chart, a fit).") { ErrorCode = -32803 };
@@ -294,7 +294,7 @@ public sealed partial class Server
         var uri = p.GetProperty("textDocument").GetProperty("uri").GetString()!;
         if (await Settled(uri) is not { } doc || doc.Book is not { } book) return null;
         if (Behind(doc) is { } behind) return GridChange.Refuse(behind);
-        var named = NameAt(book, doc.Text.Replace("\r\n", "\n").Split('\n'), p.GetProperty("position"));
+        var named = NameAt(book, doc.Text, p.GetProperty("position"));
         // (A name the book gives, `value total = …`, `mark 最初 = …`, `table 明細 …`, `chart 推移 …`, `check 残り無し …`:
         // on its line and wherever the book says it, as soro_proposeBook's `rename` does.)
         if (named != null && NameOfBook(book, named)) return GridEditor.RenameName(book, PathOf(doc.Uri), doc.Text, named.Word, p.GetProperty("newName").GetString() ?? "");

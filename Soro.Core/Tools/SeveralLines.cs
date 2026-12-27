@@ -45,6 +45,30 @@ public sealed class SeveralLines
         return several.Count == 0 ? null : new SeveralLines(lines, several);
     }
 
+    /// <summary>A place of the book as it is written, in <see cref="Text"/>: of a line a statement goes on over, where that letter stands on the statement's one line.</summary>
+    public (int Line, int Character) There(int line, int character)
+    {
+        foreach (var (first, last, _, parts, closed) in _several)
+        {
+            if (!closed || line < first || line > last) continue;
+            // (In a comment, or on a line of comment alone: a line of this text that holds a comment alone, where no name is.)
+            return parts.FirstOrDefault(p => p.Line == line) is { } p && character >= p.Start && character <= p.Start + p.Length
+                ? (first, p.At + character - p.Start) : (first + 1, 0);
+        }
+        return (line, character);
+    }
+
+    /// <summary>Letters of a line of <see cref="Text"/>, in the book as it is written; null: they are not on one line of it.</summary>
+    public (int Line, int Start, int End)? Here(int line, int start, int end)
+    {
+        foreach (var (first, last, _, parts, closed) in _several)
+        {
+            if (!closed || line < first || line > last) continue;
+            return line == first && parts.FirstOrDefault(p => p.At <= start && end <= p.At + p.Length) is { } p ? (p.Line, p.Start + start - p.At, p.Start + end - p.At) : null;
+        }
+        return (line, start, end);
+    }
+
     /// <summary>
     /// A change made of <see cref="Text"/>, as a change of the book as it is written (the same change, when it is of no
     /// statement written over several lines; of other files, as it is).

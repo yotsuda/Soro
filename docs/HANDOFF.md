@@ -1898,9 +1898,11 @@
   - **確かめたこと**: `ContinuationTests` 11 件（新しい 6 件: 1 行にした本が同じ本、字の所への編集、後ろへの行と丸ごとの削除、またがる編集、16 通りの編集の突き合わせ、閉じない文）。**全テストは Debug 3,497 件・Release 3,497 件が通った**。e2e（`dotnet build Soro.slnx`、`npm run build`、`tools/Test-Extension.ps1 -TimeoutSeconds 300 -Build`）は全部通った: F2 の手順に「複数行の文の中の値の名前を改名する」を足した（直す前は断られていた道）。
   - **回していないもの**: ランダム編集（増分の作りには触っていない。`Cut` の輪を `GoOn` に出しただけで、全テストが同じ文に切ることを見ている。**次は 2009 から**のまま）、`Check-Xlsx`（書き出しには触っていない）、`npm run unit`（TS には触っていない）。
   - **見ていないもの**: 実物の VS Code の画面で、プレビューから複数行の文の列を改名・非表示・削除すること（e2e は F2 の道だけ。プレビューの道は同じ `GridEditor` で、単体テストで見た）。またがる編集（`SetType`・`Move` が複数行の文を丸ごと書き直す場合）は、実際の本では起きにくい形で、`SeveralLines.Back` に直に編集を渡して見ただけ。
-  - **触っていないもの（気づき）**: `Refactor.SubsetOf`（条件を subset に抜き出す電球）は行ごとに条件を探すので、複数行にまたがる条件は見つけない（誤りにはならない: 電球が出ないだけ）。`Refactor.Said`（参照を探す・同じ名前の強調）は元の行で探す。`PivotEditor` はピボットの塊を丸ごと書き直す。どれも `SeveralLines` を通していない。
-  - **コミット**: main の `d23415f1` と、この引き継ぎだけのコミット。push はまだ（利用者が行う）: 未 push は `abbb6587` から 12 個。
-  - **次の仕事**: 1. 利用者が push した後の CI を見る（12 個ぶん。.NET 11・Linux・macOS では手元と違いうる）。2. r131 を受ける（見るもの: `avg(… weight …)` と `list` が手引きから書かれるか、`{{ solve }}` が check の書き写しの代わりに使われるか、SR328 が正しく出るか）。3. VSIX を実物で見てもらう（§11.474〜§11.484、§11.489〜§11.499 の色と補完、§11.503 のプレビューからの編集）。4. `ScalingProbeTests` に `avg(x weight w same k)` と `listDistinct(x same k)` の行を足して静かな窓で回す。5. 電球（`Refactor.SubsetOf`）と参照（`Refactor.Said`）を、複数行の文でも 1 行にした本文で探す（`SeveralLines` の `Part` で場所を戻す）。6. 手引き `write` の 7 章・8 章を別の部へ（次に `write` へ足す前に）。
+  - **続けて（同じセッション）: 名前を探す所も同じ本文で**（前からの穴、§11.503 の終わり）。参照を探す・同じ名前の強調（`Refactor.Said`）が、列の名前を続きの行の上では見つけていなかった（改名は 5 か所、参照は 3 か所）。F2 と Ctrl+クリックも、続きの行の上では「名前でない」。`Refactor.Said` と新しい `Refactor.NameAt`（言語サーバーの `NameAt` = F2 の用意・改名・定義へ）を、`SeveralLines.There`（元の場所 → 1 行の本文の場所）と `Here`（戻す）に通した。検査は `ContinuationTests.Where_a_name_is_said_…`（直す前は落ちることを見た）と、e2e の F2 の手順（続きの行の上で参照を尋ねる）。
+  - **この続きの後の全テスト**: Debug は 3,498 件が通った。Release は 3,497 件が通り、**`LspTests.Versions_typed_while_one_is_calculated_are_not_each_calculated` が 1 度落ちた**（8 秒）。単独で 3 回回して 3 回とも通った: 時間に頼る検査の揺れと見ている（この変更は、打った版の計算の道には触っていない）が、落ちた訳は調べていない。Release の全体は回し直していない。次にまた落ちたら調べる。e2e は全部通った。
+  - **触っていないもの（気づき）**: `Refactor.SubsetOf`（条件を subset に抜き出す電球）は行ごとに条件を探すので、複数行にまたがる条件は見つけない（誤りにはならない: 電球が出ないだけ）。`PivotEditor` はピボットの塊を丸ごと書き直す。ホバーは見ていない。どれも `SeveralLines` を通していない。
+  - **コミット**: main の `d23415f1`（編集）とその次（名前を探す所）、この引き継ぎのコミット。push はまだ（利用者が行う）: 未 push は `abbb6587` から数えて、`git log origin/main..HEAD` で見る。
+  - **次の仕事**: 1. 利用者が push した後の CI を見る（12 個ぶん。.NET 11・Linux・macOS では手元と違いうる）。2. r131 を受ける（見るもの: `avg(… weight …)` と `list` が手引きから書かれるか、`{{ solve }}` が check の書き写しの代わりに使われるか、SR328 が正しく出るか）。3. VSIX を実物で見てもらう（§11.474〜§11.484、§11.489〜§11.499 の色と補完、§11.503 のプレビューからの編集）。4. `ScalingProbeTests` に `avg(x weight w same k)` と `listDistinct(x same k)` の行を足して静かな窓で回す。5. 電球（`Refactor.SubsetOf`）を、複数行の文でも 1 行にした本文で探す（`SeveralLines.There`・`Back` で場所を戻す）。ホバーが続きの行の上で働くかを見る。6. 手引き `write` の 7 章・8 章を別の部へ（次に `write` へ足す前に）。
 
 
 

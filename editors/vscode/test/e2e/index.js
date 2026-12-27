@@ -1712,6 +1712,9 @@ async function run(clipboardWorks) {
         const overDoc = await vscode.workspace.openTextDocument(path.join(place, 'over.soro'));
         await vscode.window.showTextDocument(overDoc, vscode.ViewColumn.One);
         await until('the value of the book over lines can be renamed', async () => { try { return await vscode.commands.executeCommand('vscode.prepareRename', overDoc.uri, onValue); } catch { return null; } });
+        // (Where it is said, asked on a line the statement goes on over: on that line and the others.)
+        const overPlaces = await until('the places the value is said over lines', async () => { const p = await vscode.commands.executeCommand('vscode.executeReferenceProvider', overDoc.uri, new vscode.Position(2, 5)); return p && p.length === 3 && p; });
+        assert.deepStrictEqual(overPlaces.map(p => [p.range.start.line, p.range.start.character]).sort((a, b) => a[0] - b[0]), [[0, 6], [2, 4], [3, 4]]);
         const overEdit = await vscode.commands.executeCommand('vscode.executeDocumentRenameProvider', overDoc.uri, onValue, 'howMany');
         assert.ok(overEdit && await vscode.workspace.applyEdit(overEdit), 'the value was not renamed in the statement over lines');
         assert.strictEqual(overDoc.getText(), 'value howMany = 3\nvalue twice = max(   // the larger\n    howMany * 2,\n    howMany + 1)\n');

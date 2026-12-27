@@ -14,7 +14,28 @@ public static class Refactor
     /// book gives, a value, a mark, a named check, a table, a chart, a fit (as RenameName finds them). The place where it
     /// is declared among them. Each a line (from 0) and where the name stands on it. Empty: no such name there.
     /// </summary>
+    /// <remarks>Of a statement written over several lines, on whichever of its lines the name stands, and asked from
+    /// whichever (it is looked for in the book with each statement on one line: SeveralLines. DESIGN.md §11.503).</remarks>
     public static List<(int Line, int Start, int End)> Said(Workbook wb, string bookText, int line, int character)
+    {
+        if (SeveralLines.Of(bookText) is not { } several) return SaidIn(wb, bookText, line, character);
+        var (at, from) = several.There(line, character);
+        return [.. SaidIn(wb, several.Text, at, from).Select(m => several.Here(m.Line, m.Start, m.End)).OfType<(int, int, int)>()];
+    }
+
+    /// <summary>
+    /// The name at a place of the book (Names.At), on a line a statement goes on over too: where it stands is said of
+    /// the book as it is written.
+    /// </summary>
+    public static Names.Named? NameAt(Workbook wb, string bookText, int line, int character)
+    {
+        if (SeveralLines.Of(bookText) is not { } several) return Names.At(wb, bookText.Replace("\r\n", "\n").Split('\n'), line, character);
+        var (at, from) = several.There(line, character);
+        return Names.At(wb, several.Text.Split('\n'), at, from) is { } named && several.Here(named.Line, named.Start, named.End) is var (l, s, e)
+            ? named with { Line = l, Start = s, End = e } : null;
+    }
+
+    static List<(int Line, int Start, int End)> SaidIn(Workbook wb, string bookText, int line, int character)
     {
         var lines = bookText.Replace("\r\n", "\n").Split('\n');
         if (Names.At(wb, lines, line, character) is not { } named) return [];
