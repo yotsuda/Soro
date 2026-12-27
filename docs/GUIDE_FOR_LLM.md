@@ -77,7 +77,8 @@ check sum(items.amount) * (1 + taxRate) <= budget
 
 A keyword starts every line. Lines under `book`, `table` and `pivot` are indented by two spaces.
 The order of lines does not matter: a formula may use a table written further down. `//` starts a
-comment.
+comment. A line that ends with a bracket open (`if(`, `in (`) goes on over the lines under it that
+are indented further, to the one that closes it; nothing else goes on to the next line.
 
 ## 3. Lines
 
@@ -194,7 +195,8 @@ Under `table`:
   (`acme.soro:12: …`). Change it in its own file (the preview and `soro_solve` do not).
 - **`table tray? from logs "Tray/*.log"`**: files that may not be there (a kind of log a case has not).
   The table is of no rows then, its columns those its lines name (a `format`'s, each `col NAME : TYPE`).
-  Without the `?`, no file found is an error (SR222).
+  Without the `?`, no file found is an error (SR222). **`col discount? : int`** under a table that
+  reads files: a column the file may not have (one version writes it, another not), empty then.
 - **A space written in the book finds any kind of space** the data writes (a no-break space,
   U+00A0, the full-width one of Japanese text): in `has`, `starts`, `ends`, `leftOf`, `rightOf`,
   `replace`, `find`, a `format`, and a pattern (`match`, `pattern`, `lines`, `above`). `=` and `in`

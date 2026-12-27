@@ -898,7 +898,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 43) switch
+                    string line = rng.Next(pivot ? 6 : 44) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
@@ -950,6 +950,8 @@ public class RandomEditTests
                         40 => $"  note \"of {c}\"",
                         // (The clock a file's times are written by: moved to the book's, where it says one. DESIGN.md §11.490.)
                         41 => $"  written {new[] { "+00:00", "+09:00", "local" }[rng.Next(3)]}",
+                        // (A column the file may not have: empty where it has none, the file's where it has. DESIGN.md §11.492.)
+                        42 => $"  col {(rng.Next(2) == 0 ? Name("m") : c)}?{(rng.Next(3) == 0 ? " : text" : "")}",
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";
@@ -959,7 +961,7 @@ public class RandomEditTests
                 // The first line of a table of several sources, the lines under it as they were: its sources the other way
                 // round, their names changed about, one less, one more. (None in the book yet: such a table is written.)
                 // (Where it uses a book, that one is edited often: once in thirty-five was three edits not saved in 1,872 runs.)
-                int more = UsedBooks().Any() && rng.Next(3) == 0 ? 18 : rng.Next(36);
+                int more = UsedBooks().Any() && rng.Next(3) == 0 ? 18 : rng.Next(37);
                 // A file read from a zip, or as a sheet of a workbook, in place of itself: from then on that is edited too.
                 if (more is 30 or 31)
                 {
@@ -975,6 +977,31 @@ public class RandomEditTests
                     // since, and no file read from a zip or a workbook was among what is edited. Code review of 2026-12-26.)
                     lines[at] = lines[at][..^(read.Length + 1)] + into + "\"";
                     what = $"line {at + 1}: {read} read from {into}";
+                    return Joined();
+                }
+                // A statement written over two lines, after a bracket that opens (the rest further in), and one written so
+                // put on one line again: the same statement, standing on more lines or fewer, and every line after it
+                // where it stands now. DESIGN.md §11.493.
+                if (more == 36)
+                {
+                    var inText = BookParser.InText([.. lines]);
+                    var over = Enumerable.Range(0, Math.Max(0, lines.Count - 1)).Where(i => !inText[i] && Regex.IsMatch(lines[i], @"[(\[]$") && lines[i + 1].Length - lines[i + 1].TrimStart().Length > lines[i].Length - lines[i].TrimStart().Length).ToList();
+                    if (over.Count > 0 && rng.Next(2) == 0)
+                    {
+                        int joined = over[rng.Next(over.Count)];
+                        what = $"line {joined + 1} and the next on one line: {lines[joined]} {lines[joined + 1].Trim()}";
+                        lines[joined] += lines[joined + 1].TrimStart();
+                        lines.RemoveAt(joined + 1);
+                        return Joined();
+                    }
+                    var open = Enumerable.Range(0, lines.Count).Where(i => !inText[i] && !lines[i].Contains("//", StringComparison.Ordinal))
+                        .SelectMany(i => Enumerable.Range(0, Math.Max(0, lines[i].Length - 1)).Where(p => lines[i][p] is '(' or '[' && !Lexer.Inside(lines[i], p) && lines[i][(p + 1)..].Trim().Length > 0).Select(p => (Line: i, At: p))).ToList();
+                    if (open.Count == 0) continue;
+                    var (line, at) = open[rng.Next(open.Count)];
+                    what = $"line {line + 1} over two lines, after {lines[line][..(at + 1)].Trim()}";
+                    string rest = lines[line][(at + 1)..].TrimStart(), indent = lines[line][..(lines[line].Length - lines[line].TrimStart().Length)];
+                    lines[line] = lines[line][..(at + 1)];
+                    lines.Insert(line + 1, indent + "    " + rest);
                     return Joined();
                 }
                 // The days off that working days are counted by, said at the margin, changed and taken out.

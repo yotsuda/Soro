@@ -67,6 +67,14 @@ says its kind and its columns. Some answers change without a word: see
   the table was a series more without a word. `y *` says every column of numbers, for a pivot spread `across`
   whose columns are what the data has. **A chart without `kind` or without `y` is refused, with the columns there
   are to name.** A pie says what is below 0 and has no slice (SR233).
+- `[books]` **`col NAME?` under a table that reads files** (DESIGN §11.492): the file's column of that name, empty
+  where the file has none, as under a table of several sources. A column one version of a file writes and another
+  does not was an error (SR205) for the one, and each version needed its own book.
+- `[books]` **A line that ends with a bracket open goes on over the lines under it** (DESIGN §11.493): those indented
+  further, to the one that closes the bracket, a comment on each if it has one. A long `if(…)`, or the list after
+  `in (`, stood on one line of hundreds of letters. Nothing else goes on to the next line: an operator at the end
+  of a line does not. A scenario and a test give such a value another number as any; a change from the preview
+  that would write over a part of such a statement is refused, with the line to change in the book.
 
 - `[books]` **The `sort` of a table puts times in the order `largest` does** (code review of 2026-12-27, DESIGN
   §11.488): a column of numbers in ms beside numbers in min went by the numbers as written, 60,000 ms over 3 min,

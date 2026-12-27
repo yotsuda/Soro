@@ -35,6 +35,29 @@ public sealed record GridChange(bool Ok, string Message, IReadOnlyList<LineEdit>
 /// </summary>
 public static partial class GridEditor
 {
+    // ---- a statement written over several lines ----
+
+    /// <summary>
+    /// Why a change is not made in a book: it changes a line of a statement that is written over several lines (a
+    /// bracket open at the end of its line: DESIGN.md §11.493). What makes the edits of a book makes them of one
+    /// line, the statement's whole: of such a statement an edit would write over a part and leave the rest. Null: it
+    /// may be made (a line put before the statement, and the statement taken out whole, are).
+    /// </summary>
+    public static string? OverSeveralLines(Workbook wb, string bookPath, GridChange change)
+    {
+        var several = wb.Tree.Statements.Where(s => wb.Tree.MoreLines(s) > 0).Select(s => (First: wb.LineOf(s) - 1, Last: wb.LineOf(s) - 1 + wb.Tree.MoreLines(s))).ToList();
+        if (several.Count == 0) return null;
+        bool Ours(string file) => string.Equals(Path.GetFullPath(file), Path.GetFullPath(bookPath), Workbook.PathComparison);
+        foreach (var (first, last) in several)
+        {
+            bool edited = change.Edits.Any(e => Ours(e.File) && e.Line >= first && e.Line <= last && !(e.Line == first && e.Start == 0 && e.End == 0 && e.Text.EndsWith('\n')));
+            bool cut = change.Cuts.Any(c => Ours(c.File) && c.First <= last && c.Last >= first && !(c.First <= first && c.Last >= last));
+            if (edited || cut)
+                return $"Line {first + 1} of the book is written over {last - first + 1} lines (its bracket is closed on line {last + 1}), and this would change a part of it: change it in the book itself.";
+        }
+        return null;
+    }
+
     // ---- the clipboard ----
 
     /// <summary>The cells of a block as a spreadsheet copies it: tabs between cells, a line for each row, quotes around a cell with a line break in it.</summary>
@@ -600,7 +623,7 @@ public static partial class GridEditor
             return GridChange.Refuse($"'{column.Name}' is the column of that name of each source of '{t.Name}': rename it in each, or say it with a `col` line and a line for each source under it (`of SOURCE = FORMULA`).");
         // (`col 版?` is the column of that name of the sources that have one.)
         if (t.Decl.Cols.Any(c => c.Name == column.Name && c.Maybe))
-            return GridChange.Refuse($"'{column.Name}' is the column of that name of the sources of '{t.Name}' that have one: rename it in those.");
+            return GridChange.Refuse(t.Decl.Parts.Count > 0 ? $"'{column.Name}' is the column of that name of the sources of '{t.Name}' that have one: rename it in those." : $"'{column.Name}' is the file's column of that name when it has one (`col {column.Name}?`): rename it in the file and on that line.");
         // (A pivot's own columns are its `col` lines and what its `rows` calculate, a pair's what its `start` and `end` name;
         // the others are of the table it is made from.)
         var d = t.Decl;

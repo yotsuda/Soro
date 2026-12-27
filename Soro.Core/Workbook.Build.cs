@@ -2908,8 +2908,12 @@ public sealed partial class Workbook
             }
             else if (existing == null)
             {
+                // (`col NAME?` of a table that reads files, and the files have no such column: a column of nothing, of
+                // the type said. With the column in the file, the file's, as without the mark. DESIGN.md §11.492.)
+                if (d.Maybe && t.Decl.Parts.Count == 0 && t.Decl.SourceFile != null)
+                    t.Columns.Add(new Column(d.Name, ColumnKind.Computed) { Type = type, Decl = d.At.Read("col of nothing", () => new ColDecl(d.Name, d.At) { TypeText = d.TypeText, Note = d.Note, Maybe = true, Hidden = d.Hidden, Formula = ExprParser.Parse("empty") }) });
                 // (Sources none of which could be read leave no columns: that was said where they were read, DESIGN.md §11.102.)
-                if (!(t.Decl.Parts.Count > 0 && t.Columns.Count == 0)) Error("SR205", $"'{t.Name}' has no column '{d.Name}'{NotInEach(t, d.Name) ?? $" (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …"}", d.At, t.Name, d.Name);
+                else if (!(t.Decl.Parts.Count > 0 && t.Columns.Count == 0)) Error("SR205", $"'{t.Name}' has no column '{d.Name}'{NotInEach(t, d.Name) ?? $" (columns: {ColumnNames(t)}); a new column needs a formula: col {d.Name} = …{(t.Decl.Parts.Count == 0 && t.Decl.SourceFile != null ? $"; a column the file may not have, empty then: col {d.Name}?" : "")}"}", d.At, t.Name, d.Name);
             }
             else if (existing.Kind != ColumnKind.Data || existing.Raw == null)
             {

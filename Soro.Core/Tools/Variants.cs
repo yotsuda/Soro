@@ -67,9 +67,16 @@ public static class Variants
             if (!used.TryGetValue(path, out var lines)) used[path] = lines = wb.Tree.Used[path].Text.Replace("\r\n", "\n").Split('\n');
             return lines;
         }
+        // (A statement written over several lines, DESIGN.md §11.493: the lines after its first, emptied, so that what
+        // is written in the place of the first is the whole of it and every line after stands where it stood.)
+        void Alone(Statement at)
+        {
+            var lines = LinesOf(at, out int first);
+            for (int k = 1; k <= wb.Tree.MoreLines(at); k++) lines[first + k] = "";
+        }
         // (`exclude none`: the lines that leave cells out, taken away; every other line as it is.)
         if (keepExcluded)
-            foreach (var exclude in wb.Decl.Tables.SelectMany(t => t.Excludes)) { var lines = LinesOf(exclude.At, out int at); lines[at] = lines[at][..(lines[at].Length - lines[at].TrimStart().Length)] + "// " + lines[at].TrimStart(); }
+            foreach (var exclude in wb.Decl.Tables.SelectMany(t => t.Excludes)) { var lines = LinesOf(exclude.At, out int at); lines[at] = lines[at][..(lines[at].Length - lines[at].TrimStart().Length)] + "// " + lines[at].TrimStart(); Alone(exclude.At); }
         // The rows a table is given: it has these and no others. Of a table that reads a CSV file, the file is taken to
         // hold them (the file on the disk is not touched); of one written in the book, its `- ` lines are.
         var files = new Dictionary<string, CsvTree>(Workbook.PathComparer);
@@ -97,7 +104,7 @@ public static class Variants
             else
             {
                 string written = string.Join("\n", rows.Select(r => "  - " + string.Join(", ", r.Select(f => Field(f, ',')))));
-                foreach (var row in table.Decl.Rows) { var of = LinesOf(row.At, out int at); of[at] = ""; }
+                foreach (var row in table.Decl.Rows) { var of = LinesOf(row.At, out int at); of[at] = ""; Alone(row.At); }
                 // (Put where its first row was; a table with no row yet: after its last line.)
                 var lines = LinesOf(table.Decl.At, out int last);
                 while (last + 1 < lines.Length && lines[last + 1].Length > 0 && char.IsWhiteSpace(lines[last + 1][0])) last++;
@@ -113,7 +120,9 @@ public static class Variants
                 return (null, $"'{set.Name}' is not a value of the book (values: {string.Join(", ", wb.Decl.Values.Select(v => v.Name))})");
             if (!seen.Add(set.Name)) return (null, $"'{set.Name}' is given twice");
             var lines = LinesOf(value.At, out int at);
-            lines[at] = Solver.Line(lines[at], set.Formula);
+            // (Of a value written over several lines, the statement whole: its type may stand on its last.)
+            lines[at] = Solver.Line(wb.Tree.MoreLines(value.At) > 0 ? value.At.Text : lines[at], set.Formula);
+            Alone(value.At);
         }
         var sources = files.Count == 0 ? wb.Sources : wb.Sources.Over(path => files.GetValueOrDefault(path) ?? wb.Sources.Tree(path));
         if (used.Count > 0) sources = sources.WithBooks(path => used.TryGetValue(path, out var lines) ? string.Join("\n", lines) : null);

@@ -40,6 +40,11 @@ public sealed class BookTree
     /// <summary>The line (from 1) where a statement stands in this version of the book; 0 when it is not in it (one of a book it uses, too).</summary>
     public int LineOf(Statement? at) => at != null && _lines.TryGetValue(at, out int line) ? line : 0;
 
+    /// <summary>Of a statement written over several lines (a bracket open at the end of its line: DESIGN.md §11.493), how many lines it has after its first; 0 of any other.</summary>
+    public int MoreLines(Statement? at) => at == null ? 0 : More.TryGetValue(at, out int own) ? own : UsedAt(at) is var (_, path, _) && Used[path].More.TryGetValue(at, out int theirs) ? theirs : 0;
+
+    internal IReadOnlyDictionary<Statement, int> More { get; init; } = new Dictionary<Statement, int>();
+
     /// <summary>Whether a statement is of this version of the book.</summary>
     public bool Holds(Statement at) => _lines.ContainsKey(at);
 
@@ -86,6 +91,7 @@ public sealed class UsedBook
     internal LetGo LetGo { get; }
     public IReadOnlyList<Statement> Statements { get; internal set; } = [];
     internal Dictionary<Statement, int> Lines { get; set; } = [];
+    internal Dictionary<Statement, int> More { get; set; } = [];
 }
 
 /// <summary>

@@ -162,8 +162,8 @@ public class SourcesTests
     [InlineData("table 全 from \"a.csv\" as a, \"b.csv\" as b\n  col 版本?\n", "none of the sources of '全' has a column '版本'")]
     [InlineData("table 全 from \"a.csv\" as a, \"b.csv\" as b\n  col 版?\n    of b = 版\n", "'b' has no column '版'")]
     [InlineData("table 全 from \"a.csv\" as a, \"b.csv\" as b\n  col 新? = upper(when)\n", "does not read it: write col 新 = upper(when)")]
-    [InlineData("table t from \"a.csv\"\n  col 版?\n", "`col 版?` is of a table of several sources")]
-    [InlineData("table t from \"a.csv\"\npivot p from t\n  rows 組? = upper(版)\n", "`col 組?` is of a table of several sources")]
+    [InlineData("table t from \"a.csv\"\ntable u from t\n  col 版?\n", "`col 版?` is a column the data may not have: of a table that reads files")]
+    [InlineData("table t from \"a.csv\"\npivot p from t\n  rows 組? = upper(版)\n", "`col 組?` is a column the data may not have")]
     public void A_question_mark_after_a_column_is_for_what_some_sources_have(string book, string says)
     {
         var dir = TestDirs.New();

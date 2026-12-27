@@ -361,7 +361,7 @@ public sealed partial class Server
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
-        var before = lines[at][..Math.Min(character, lines[at].Length)];
+        var before = BookParser.WholeBefore(lines, at, Math.Min(character, lines[at].Length));
         var book = doc.Book;
         // In a text (under `about` or `page NAME`), nothing is the book: nothing is offered. But for what a text quotes of the book
         // (`{{ … }}`): there a value, a table and what a formula calls are written, as after `value NAME =`.
@@ -1132,7 +1132,7 @@ public sealed partial class Server
         var lines = doc.Text.Replace("\r\n", "\n").Split('\n');
         int at = p.GetProperty("position").GetProperty("line").GetInt32(), character = p.GetProperty("position").GetProperty("character").GetInt32();
         if (at >= lines.Length) return null;
-        var before = lines[at][..Math.Min(character, lines[at].Length)];
+        var before = BookParser.WholeBefore(lines, at, Math.Min(character, lines[at].Length));
         // (Not in a line of words: a note, the title of the book, a comment.)
         if (System.Text.RegularExpressions.Regex.IsMatch(before, @"^\s*(note|book)\s|^\s*//") || InText(lines, at)) return null;
 

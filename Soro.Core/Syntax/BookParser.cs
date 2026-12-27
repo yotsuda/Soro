@@ -23,7 +23,7 @@ public static partial class BookParser
     internal static BookTree Read(string text, BookTree? previous, OpenBook? open = null)
     {
         var letGo = previous?.LetGo ?? new LetGo();
-        var (statements, at) = Cut(text, previous?.Statements, letGo);
+        var (statements, at, more) = Cut(text, previous?.Statements, letGo);
         // The books it uses (`use "共通/uipath.soro"`), each read where its `use` line stands, as if its lines were written
         // there: what each of their statements is read as, the same. A book used twice (by two books it uses) is read once;
         // one that uses itself, by way of others, is not read again. DESIGN.md §11.232.
@@ -51,7 +51,7 @@ public static partial class BookParser
             if (used.ContainsKey(path)) return;
             var before = previous?.Used.GetValueOrDefault(path);
             var book = before != null && before.Text == read ? before : new UsedBook(path, read, before?.LetGo ?? new LetGo());
-            if (!ReferenceEquals(book, before)) (book.Statements, book.Lines) = Cut(read, before?.Statements, book.LetGo);
+            if (!ReferenceEquals(book, before)) (book.Statements, book.Lines, book.More) = Cut(read, before?.Statements, book.LetGo);
             used[path] = book;
             foreach (var s in book.Statements)
             {
@@ -73,7 +73,7 @@ public static partial class BookParser
             if (at.TryGetValue(asker, out int line)) at[made] = line + inner;
             else if (from.TryGetValue(asker, out var there)) from[made] = there with { Line = there.Line + inner };
         reader.Said.InsertRange(0, unopened);
-        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo) { Used = used, From = from, Asked = [.. reader.AskedAt.Select(a => a.Made)] };
+        return new BookTree(text, statements, at, reader.Book, reader.Said, letGo) { More = more, Used = used, From = from, Asked = [.. reader.AskedAt.Select(a => a.Made)] };
     }
 
     // The book a `use` line at the margin names, as written (null: the line is none). DESIGN.md §11.232.
@@ -103,7 +103,8 @@ public static partial class BookParser
 
     // A text cut into its statements, each the one of the version before when its text is the same (or one let go a
     // while ago, of the same text), with the line each stands on.
-    static (List<Statement>, Dictionary<Statement, int>) Cut(string text, IReadOnlyList<Statement>? before, LetGo letGo)
+    // (`more`: of a statement written over several lines, how many lines it has after its first. See Open.)
+    static (List<Statement>, Dictionary<Statement, int>, Dictionary<Statement, int>) Cut(string text, IReadOnlyList<Statement>? before, LetGo letGo)
     {
         var lines = text.Replace("\r\n", "\n").Split('\n');
         // (The statements of the version before, by their text, in order: each is taken once.)
@@ -117,6 +118,7 @@ public static partial class BookParser
         // (Of the versions before that: what they let go, a while. DESIGN.md §11.41.)
         var statements = new List<Statement>();
         var at = new Dictionary<Statement, int>();
+        var more = new Dictionary<Statement, int>();
         for (int i = 0; i < lines.Length; i++)
         {
             string written;
@@ -134,15 +136,89 @@ public static partial class BookParser
             {
                 written = StripComment(lines[i]).TrimEnd();
                 if (written.Trim().Length == 0) continue;
+                // A line that ends with a bracket open goes on over the lines under it that are indented further, as far
+                // as the one that closes it: one statement, read as if written on one line, a blank between its lines.
+                // (A long `if(…)` or a list of many names stood on one line of 300 letters. A line is not gone on with
+                // by what it ends with, an operator or a comma alone: a bracket is what says more is to come, and the
+                // indent what is of it. Not closed where the indent ends: the statement so far, said as it is. A blank
+                // line ends it, a comment alone among its lines does not. DESIGN.md §11.493.)
+                int open = Open(written, 0);
+                if (open > 0)
+                {
+                    int indent = IndentOf(lines[i]);
+                    var whole = new System.Text.StringBuilder(written);
+                    while (open > 0 && i + 1 < lines.Length && lines[i + 1].Trim().Length > 0 && IndentOf(lines[i + 1]) > indent)
+                    {
+                        i++;
+                        var next = StripComment(lines[i]).Trim();
+                        if (next.Length == 0) continue;
+                        Join(whole, next);
+                        open = Open(next, open);
+                    }
+                    written = whole.ToString();
+                }
             }
             var statement = kept.TryGetValue(written, out var same) && same.Count > 0 ? same.Dequeue()
                 : letGo.Take(written, at) ?? new Statement(written);
             statements.Add(statement);
             at[statement] = first + 1;
+            if (i > first && !IsText(lines[first])) more[statement] = i - first;
         }
         foreach (var left in kept.Values)
             foreach (var s in left) letGo.Add(s);
-        return (statements, at);
+        return (statements, at, more);
+    }
+
+    /// <summary>
+    /// A line of a book as far as a place in it, with the lines above it that it goes on from: of a statement written
+    /// over several lines (see Cut), the whole of it so far, as if on one line; of any other line, the line so far.
+    /// What is offered and told at a place is of the statement, not of the line it happens to stand on.
+    /// </summary>
+    public static string WholeBefore(string[] lines, int at, int character)
+    {
+        string before = lines[at][..character];
+        int own = IndentOf(lines[at]);
+        for (int k = at - 1; k >= 0 && k >= at - 200; k--)
+        {
+            if (lines[k].Trim().Length == 0) break;
+            if (IndentOf(lines[k]) >= own) continue;
+            if (IsText(lines[k])) break;
+            // (The first line above that is less far in: the statement goes on from it, or this line is one of its own.)
+            int depth = Open(StripComment(lines[k]), 0), indent = IndentOf(lines[k]);
+            var whole = new System.Text.StringBuilder(StripComment(lines[k]).TrimEnd());
+            for (int j = k + 1; j < at && depth > 0; j++)
+            {
+                var next = StripComment(lines[j]).Trim();
+                if (IndentOf(lines[j]) <= indent) { depth = 0; break; }
+                if (next.Length == 0) continue;
+                Join(whole, next);
+                depth = Open(next, depth);
+            }
+            return depth > 0 ? Join(whole, before.TrimStart()).ToString() : before;
+        }
+        return before;
+    }
+
+    // The next line of a statement written over several, put after what is read of it so far: a blank between them,
+    // but none after a bracket that opens nor before one that closes (`if(` and `a,` and `b)` are `if(a, b)`).
+    static System.Text.StringBuilder Join(System.Text.StringBuilder whole, string next)
+    {
+        if (next.Length == 0) return whole;
+        bool tight = whole.Length > 0 && whole[^1] is '(' or '[' || next[0] is ')' or ']';
+        return (tight ? whole : whole.Append(' ')).Append(next);
+    }
+
+    // How many brackets a line leaves open at its end, with so many open before it: `(` and `[`, not in a text.
+    static int Open(string line, int depth)
+    {
+        char quoted = '\0';
+        foreach (char c in line)
+        {
+            if (Lexer.Step(ref quoted, c)) continue;
+            if (c is '(' or '[') depth++;
+            else if (c is ')' or ']' && depth > 0) depth--;
+        }
+        return depth;
     }
 
     /// <summary>
@@ -234,8 +310,12 @@ public static partial class BookParser
         // as one said under it for every source is (DESIGN.md §11.101).
         ColDecl Sourced(TableDecl table, ColDecl col)
         {
-            if (col.Maybe && table.Parts.Count < 2)
-                throw new SyntaxException($"`col {col.Name}?` is of a table of several sources (`table NAME from A, B`): empty in those that have no column '{col.Name}'");
+            // (Of a table that reads files, too: the file's column, empty where the file has none. A column a customer's
+            // file has in some versions and not in others was SR205, and the book of each version another. DESIGN.md §11.492.)
+            if (col.Maybe && table.Parts.Count < 2 && table.SourceFile == null)
+                throw new SyntaxException($"`col {col.Name}?` is a column the data may not have: of a table that reads files (`table NAME from \"FILE\"`: empty where the file has no column '{col.Name}'), or of several sources (`table NAME from A, B`: empty in those that have none)");
+            if (col.Maybe && table.Parts.Count < 2 && col.Formula != null)
+                throw new SyntaxException($"`col {col.Name}?` is the file's own column '{col.Name}', empty where the file has none: it has no formula (a column a formula makes: col {col.Name} = {col.Formula.Text.Trim()})");
             bool itself = col.Formula is { } formula && Workbook.Names(formula.Root).Contains(col.Name);
             if (col.Maybe && col.Formula != null && !itself)
                 throw new SyntaxException($"`col {col.Name}?` is the sources' own column '{col.Name}', empty where there is none, and {col.Formula.Text} does not read it: write col {col.Name} = {col.Formula.Text}");

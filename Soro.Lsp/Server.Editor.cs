@@ -267,6 +267,7 @@ public sealed partial class Server
     public async Task<object?> Rename(JsonElement p)
     {
         if (await Renamed(p) is not { } change) return null;
+        if (change.Ok && OverSeveralLines(change) is { } several) change = GridChange.Refuse(several);
         if (!change.Ok) throw new LocalRpcException(change.Message.Length > 0 ? change.Message : "Nothing is renamed.") { ErrorCode = -32803 };
         // (A file open as a text, or not open, is changed by the edit; one held in its own grid is not: there it is the
         // grid's, and is changed there, as `soro/rename` says.)

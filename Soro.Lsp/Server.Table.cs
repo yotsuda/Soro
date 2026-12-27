@@ -621,6 +621,16 @@ public sealed partial class Server
 
     public const string TooLarge = "{0} is too large for the book to read from its grid: a change made here would not show in the preview until the file is saved. Change it in the file's own grid, and save it.";
 
+    // Why a change is not made: it changes a part of a statement of an open book that is written over several lines
+    // (GridEditor.OverSeveralLines), told by the book each edit is of. Null: it may be made.
+    string? OverSeveralLines(GridChange change)
+    {
+        foreach (var file in change.Edits.Select(e => e.File).Concat(change.Cuts.Select(c => c.File)).Distinct(Workbook.PathComparer))
+            if (_documents.Values.FirstOrDefault(d => d.Book != null && string.Equals(d.Path, file, Workbook.PathComparison)) is { Book: { } book } doc
+                && GridEditor.OverSeveralLines(book, doc.Path, change) is { } why) return why;
+        return null;
+    }
+
     object Answer(GridChange change)
     {
         var inGrid = change.Ops.Select(o => o.File).Distinct(Workbook.PathComparer).Where(f => !AsText(f)).ToHashSet(Workbook.PathComparer);
@@ -630,6 +640,7 @@ public sealed partial class Server
         // (A file read out of an archive is a copy: changed, the change would be lost, and the archive stays. §11.224.)
         if (change.Ok && change.Edits.Select(e => e.File).Concat(change.Cuts.Select(c => c.File)).Concat(change.Ops.Select(o => o.File)).FirstOrDefault(Packed.IsUnpacked) is { } packed)
             return Answer(GridChange.Refuse(Packed.NotWritten(packed)));
+        if (change.Ok && OverSeveralLines(change) is { } several) return Answer(GridChange.Refuse(several));
         return new
         {
             ok = change.Ok,
