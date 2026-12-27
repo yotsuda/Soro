@@ -23,6 +23,14 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **A text of no letters is no value where an aggregate reads it off a formula either** (DESIGN §11.510):
+  `count(t.tag ?? "")` counted every row and `countDistinct` the `""` for one more, where `col z = tag ?? ""` and
+  `count(t.z)` counted the rows that hold something; so of `first`, `last`, `only`, `min`, `max`, `prev`, `next`, the
+  aggregates of a pivot and those across a row (`min(tag ?? "", "b")` was `""`). One formula is one number now,
+  wherever it stands. `countNumbers` counts what `avg` takes: a length of time is one (a column of them was 0 numbers,
+  and across the row too), and across a row a text is none (it counted whatever was there). **Answers change**: an
+  aggregate or a window of a formula that gives `""` (to count every row: `count(TABLE)`), `countNumbers` of
+  lengths of time, and across a row of texts.
 - `[AI]` **`solve`, `scenario` and `test` are a part of the guide of their own, `write:whatif`** (DESIGN §11.509):
   `write` keeps the two headings and says where they are, as it does of what logs and measurements need, and is
   some 61,000 letters where it was at its bound of 68,000; `tasks:estimate` names the part. **Fixed**: `soro_solve`

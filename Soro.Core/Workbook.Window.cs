@@ -243,7 +243,7 @@ public sealed partial class Workbook
                     across = took.Carry(making, ctx.Formula, null, Came.Across, AcrossOf(t, took.Index, call, ctx.Formula, k));
                 var answers = (Answers)across;
                 var place = answers.Of[i];
-                return place.Chunk == null ? EmptyValue.NoRow : answers.Came[i] ?? Eval(call.Arg!, ctx.Inner(t, place.Row));
+                return place.Chunk == null ? EmptyValue.NoRow : answers.Came[i] ?? Held(call.Arg!, ctx.Inner(t, place.Row));
             }
             var keys = chunk.Keys!;
             if (chunk.Counting.TryGetValue(group, out var sorted))
@@ -256,7 +256,7 @@ public sealed partial class Workbook
                     if (Before(keys[sorted[mid]], sorted[mid], keys[i], i) < 0) lo = mid + 1; else hi = mid;
                 }
                 int j = call.Name == "next" ? (lo < sorted.Length && sorted[lo] == i ? lo + 1 : lo) : lo - 1;
-                if (j >= 0 && j < sorted.Length) return Eval(call.Arg!, ctx.Inner(t, s.FirstRow + sorted[j]));
+                if (j >= 0 && j < sorted.Length) return Held(call.Arg!, ctx.Inner(t, s.FirstRow + sorted[j]));
             }
         }
         else if (chunk.Counting.TryGetValue(group, out var rows))
@@ -264,7 +264,7 @@ public sealed partial class Workbook
             // The rows that count by their place in the chunk: the last before this row, the first after it.
             int found = Array.BinarySearch(rows, i);
             int j = call.Name == "next" ? (found >= 0 ? found + 1 : ~found) : (found >= 0 ? found - 1 : ~found - 1);
-            if (j >= 0 && j < rows.Length) return Eval(call.Arg!, ctx.Inner(t, s.FirstRow + rows[j]));
+            if (j >= 0 && j < rows.Length) return Held(call.Arg!, ctx.Inner(t, s.FirstRow + rows[j]));
         }
         if (took.Carried.TryGetValue((group, Came.Beyond), out var beyond)) return beyond;
         return took.Carry(making, ctx.Formula, group, Came.Beyond, Beyond(t, took.Index, call, ctx.Formula, k, group));
@@ -680,7 +680,7 @@ public sealed partial class Workbook
     // The window's answer on a row, from outside the chunk asking: a plain column read from its cell, as Aggregate reads it
     // (`direct`); anything more worked out there.
     Value AnswerAt(TableData t, CallExpr call, Formula formula, int row) =>
-        call.Arg is PathExpr { Segs: [NameSeg only] } && t.Find(only.Name) is { } column ? Read(t, row, column) : Eval(call.Arg!, new Ctx(t, row, null, formula, null));
+        call.Arg is PathExpr { Segs: [NameSeg only] } && t.Find(only.Name) is { } column ? Read(t, row, column) : Held(call.Arg!, new Ctx(t, row, null, formula, null));
 
     // What came to a chunk from outside it, told in this version; null: it cannot be.
     Value? CarriedNow(TableData t, object what, ChunkCells chunk)

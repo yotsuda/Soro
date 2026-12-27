@@ -5854,11 +5854,13 @@ public sealed partial class Workbook
             var there = new List<Value>();
             foreach (var a in c.Args)
             {
-                var v = Eval(a, ctx);
+                var v = Held(a, ctx);
                 if (v is ErrorValue) return v;
                 if (v is not EmptyValue) there.Add(v);
             }
-            if (c.Name == "countNumbers") return new NumberValue(there.Count, Unit.None);
+            // (How many of them are numbers, as of the cells of a column: a text is none, a length of time is one, which
+            // `avg` beside it takes. It counted whatever was there, a text too. DESIGN.md §11.510.)
+            if (c.Name == "countNumbers") return new NumberValue(there.Count(v => v is NumberValue or SpanValue), Unit.None);
             if (there.Count == 0) return EmptyValue.Instance;
             // (Numbers of seconds beside lengths of time: as seconds, as everywhere a length meets numbers. §11.187.)
             // (The least and the most are one of the values as it is, a length of time a length of time, as of the cells
@@ -7043,7 +7045,7 @@ public sealed partial class Workbook
                 if (call.Name is "min" or "max" && along.Least != null)
                 {
                     int row = all[Extreme(call.Name == "min" ? along.Least : along.Most!, along.Keys!, from, to, call.Name == "min")];
-                    return Combine(call.Name, [direct != null ? Read(source, row, direct) : Eval(call.Arg!, ctx.Inner(source, row))], text, 50);
+                    return Combine(call.Name, [direct != null ? Read(source, row, direct) : Held(call.Arg!, ctx.Inner(source, row))], text, 50);
                 }
             }
         }
@@ -7271,11 +7273,11 @@ public sealed partial class Workbook
         int before = found >= 0 ? found - 1 : ~found - 1, after = found >= 0 ? found + 1 : ~found;
         // (A row between it and the one it answers with, of which it is not known whether it counts: what failed there.)
         if (call.Name == "prev")
-            return w.Between(before < 0 ? -1 : w.Counting[before], at) ?? (before < 0 ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]])));
+            return w.Between(before < 0 ? -1 : w.Counting[before], at) ?? (before < 0 ? EmptyValue.NoRow : Held(call.Arg!, ctx.Inner(source, w.Order[w.Counting[before]])));
         // The row after it: what comes next (the time until the next line, of the line before a silence; with `where`,
         // the next answer after a request).
         if (call.Name == "next")
-            return w.Between(at, after >= w.Counting.Length ? w.Order.Length : w.Counting[after]) ?? (after >= w.Counting.Length ? EmptyValue.NoRow : Eval(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]])));
+            return w.Between(at, after >= w.Counting.Length ? w.Order.Length : w.Counting[after]) ?? (after >= w.Counting.Length ? EmptyValue.NoRow : Held(call.Arg!, ctx.Inner(source, w.Order[w.Counting[after]])));
         int upTo = found >= 0 ? found + 1 : ~found;
         // Of the last so many rows that count, up to this one (this one among them when it counts): empty where there
         // are fewer, as a moving average of three is none on the first two rows. DESIGN.md §11.244.
@@ -7698,7 +7700,7 @@ public sealed partial class Workbook
             if (s.Wrong == null)
             {
                 int r = w.Order[w.Counting[k - 1]];
-                var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+                var v = direct != null ? Read(source, r, direct) : Held(call.Arg!, ctx.Inner(source, r));
                 if (v is ErrorValue) s.Wrong = v;
                 else if (v is EmptyValue) { if (s.Empties++ == 0) s.FirstEmpty = r; }
                 else
@@ -7931,6 +7933,16 @@ public sealed partial class Workbook
     // What holds nothing: an empty cell, or the text "". The two are equal (Equal), and equal to nothing else.
     static bool Blank(Value v) => v is EmptyValue or TextValue { S.Length: 0 };
 
+    // What a row holds of what an aggregate or a window is of, read off a formula: a text of no letters is no value, as
+    // it is none in the cell of a column (Typed). `count(t.tag ?? "")` counted every row and `countDistinct` the ""
+    // for one more, where `col z = tag ?? ""` and `count(t.z)` counted the rows that hold something: one formula, two
+    // numbers by where it stood. DESIGN.md §11.510, after §11.430.
+    Value Held(Expr what, Ctx on)
+    {
+        var v = Eval(what, on);
+        return v is TextValue { S.Length: 0 } ? EmptyValue.Instance : v;
+    }
+
     // One of the values the rows hold (DESIGN.md §11.126): `first(版)`, `last(版)`, the first and the last in the order of
     // the rows (`sort 時刻`: in that column's, rows of the same in theirs); `only(版)`, the one value they all hold, and a
     // mistake when they hold more (SR307, with the rows): what a group is thought to have one of is said so, and checked.
@@ -7938,7 +7950,7 @@ public sealed partial class Workbook
     // An empty cell is none of the values, as for what picks the largest: empty when there are none.
     Value OneOf(CallExpr call, Ctx ctx, TableData source, IReadOnlyList<int> rows, Column? direct)
     {
-        Value At(int r) => direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+        Value At(int r) => direct != null ? Read(source, r, direct) : Held(call.Arg!, ctx.Inner(source, r));
         if (call.Name == "only")
         {
             // (The values as `=` has them the same: 1 and 1.0 are one. Each with the first row that holds it.)
@@ -8017,7 +8029,7 @@ public sealed partial class Workbook
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[i];
-            var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+            var v = direct != null ? Read(source, r, direct) : Held(call.Arg!, ctx.Inner(source, r));
             if (v is ErrorValue) return v;
             // (What is there: not an empty cell, nor the text "", which says as little. The same once, as `=` has them the same.)
             if (Blank(v) || seen != null && !seen.Add(Identity(v))) continue;
@@ -8040,7 +8052,7 @@ public sealed partial class Workbook
         for (int i = 0; i < rows.Count; i++)
         {
             int r = rows[i];
-            var v = direct != null ? Read(source, r, direct) : Eval(call.Arg!, ctx.Inner(source, r));
+            var v = direct != null ? Read(source, r, direct) : Held(call.Arg!, ctx.Inner(source, r));
             // (How often the rows of a run are written, `gap usual`: of the times there are, and the gaps that go forward.
             // A row whose time failed made the median a mistake for every row of its group, a gap back in time (a table
             // not in its order) made it less than nothing, and the rows with no time were counted as rows of the
@@ -8054,7 +8066,8 @@ public sealed partial class Workbook
         }
         if (call.Name == "count") return new NumberValue(values.Count, Unit.None);
         // How many of them are numbers: a cell that is empty or holds a text is not one, and is no mistake here.
-        if (call.Name == "countNumbers") return new NumberValue(values.Count(v => v is NumberValue), Unit.None);
+        // (A length of time is one: what `sum` and `avg` take is what is counted. Of a column of lengths it said 0.)
+        if (call.Name == "countNumbers") return new NumberValue(values.Count(v => v is NumberValue or SpanValue), Unit.None);
         // How many different values there are (on how many days, in how many jobs): an empty cell is none of them, as for
         // count; 1 and 1.0 are one, as `=` says (DESIGN.md §11.101). What `=` does not call the same are two, as `only`
         // has them: the text "1" and the number 1, 1 円 and 1 ドル.
@@ -8368,9 +8381,9 @@ public sealed partial class Workbook
         {
             int r = rows[i];
             var on = ctx.Inner(source, r);
-            var v = Eval(what, on);
+            var v = Held(what, on);
             if (v is ErrorValue) return v;
-            var w = Eval(weight, on);
+            var w = Held(weight, on);
             if (w is ErrorValue) return w;
             if (v is EmptyValue && plain != null && IsExcluded(source, r, plain) || w is EmptyValue && plainWeight != null && IsExcluded(source, r, plainWeight)) continue;
             if (v is EmptyValue) { if (empties++ == 0) firstEmpty = r; continue; }
