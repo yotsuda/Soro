@@ -761,7 +761,7 @@ public sealed partial class Workbook
         var told = Progress.Value;
         bool named0 = t.Decl.ColumnNames != null || t.Decl.ReadsText;
         string[]? header = null;
-        int count = 0;
+        int count = 0, apart = 0;
         var segments = new List<Segment>();
         // Where each row is in its file, when a file is read in outline: the rows are the records RowsOf took (not the
         // header, not blank, not too wide), counted in each file from its first record.
@@ -796,7 +796,9 @@ public sealed partial class Workbook
             }
             else if (!header.SequenceEqual(head))
             {
-                Error("SR221", ColumnsApart(name, head, header), t.Decl.At, t.Name);
+                // (Said once, with the way out: a column some of the files have not is `col NAME?` of a table of several
+                // sources, which goes by the columns' names; a table of files goes by their places. DESIGN.md §11.514.)
+                Error("SR221", ColumnsApart(name, head, header) + (apart++ == 0 ? ". Files of other columns are a table each (`table A from \"…\"`, `table B from \"…\"`), put one under another by `table NAME from A, B`, where `col NAME?` is a column not all of them have" : ""), t.Decl.At, t.Name);
                 continue;
             }
 

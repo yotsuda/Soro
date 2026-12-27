@@ -26,6 +26,10 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet test -c Release
+      # The books the bench times, on a few rows: one that the grammar no longer reads stops it (its figures are of no
+      # use here; whether its books are still books is; on the one system it has been run on by hand). DESIGN.md §11.514.
+      - if: matrix.os == 'windows-latest'
+        run: dotnet run -c Release --project Soro.Bench 2000
 
   extension:
     runs-on: ubuntu-latest

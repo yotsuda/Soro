@@ -269,6 +269,26 @@ public class EvtxTests
     }
 
     [Fact]
+    public void Files_of_other_columns_under_one_pattern_are_said_once_with_the_table_that_takes_them()
+    {
+        // (`col discount?` under `from "v*.csv"` reads a column the one file may not have, not one some of several have
+        // not: those are a table each, under a table of several sources. Said with the first, not with each. DESIGN.md §11.514.)
+        var dir = TestDirs.New();
+        File.WriteAllText(Path.Combine(dir, "v1.csv"), "id,qty,discount\na,1,5\n");
+        File.WriteAllText(Path.Combine(dir, "v2.csv"), "id,qty\nb,2\n");
+        File.WriteAllText(Path.Combine(dir, "v3.csv"), "id\nc\n");
+        var wb = new Workbook("table t from \"v*.csv\"\n  col discount? : int\n", dir);
+        var said = wb.Diagnostics.Where(d => d.Code == "SR221").Select(d => d.Message).ToList();
+        Assert.Equal(2, said.Count);
+        Assert.EndsWith("put one under another by `table NAME from A, B`, where `col NAME?` is a column not all of them have", said[0]);
+        Assert.DoesNotContain("table NAME from A, B", said[1]);
+        // (And the way it says is one: the three files, a table each, and the column of the first alone.)
+        var whole = new Workbook("table a from \"v1.csv\"\ntable b from \"v2.csv\"\ntable c from \"v3.csv\"\ntable t from a, b, c\n  col discount? : int\n", dir);
+        Assert.False(whole.HasErrors, string.Join("\n", whole.Diagnostics));
+        Assert.Equal("5", whole.Query("sum(t.discount where discount is not empty)").Split("=> ")[^1].Trim());
+    }
+
+    [Fact]
     public void Inspect_says_the_kinds_of_event_and_a_start()
     {
         var dir = TestDirs.New();

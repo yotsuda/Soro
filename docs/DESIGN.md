@@ -16930,3 +16930,47 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 
 **検査**: `ExportTests.A_fit_by_a_column_and_past_empty_cells_is_written_as_formulas`、`A_fit_is_written_as_the_functions_of_Excel_that_find_it` の `where` の期待。実物の Excel: スクラッチの本 `fit`（`where`・`by`（文字と数の鍵）・`by` と `where`・原点と `where`・空の x と y、107 個の式: 食い違う 5 つは本が SR301 の行）、`win`（175 個: 食い違う 1 つは §11.512 の日付の `percentile`）、見本 25 冊（全部一致・修復なし）。
 
+
+### 11.514 文法の直しを 3 度目に見た: 出口と速さ。Bench の本が読めないまま測られていた（2026-12-27）
+
+利用者が §11.504・§11.507 と同じ問いを、会話を消した後にもう一度尋ねた（「分かりやすくて使いやすい、一貫した文法になったか。高速に動作する、保守しやすいコードか」）。前の 2 回は「手引きだけで書く・置き場所違い」と「組み合わせ・差分を読む」だったので、今回は当てていない 2 つにした: (1) 新しい文法が**出口**（Excel への書き出し、問い、説明、取り込んだ本）でも同じ答えか、(2) 文法の直しの**前後の速さ**。
+
+**出口**（スクラッチの本 2 冊。答えは手計算と一致）
+
+| 当てたもの | 結果 |
+|---|---|
+| `unit ダース = 12個`・`人月 = 20人日` の `in`、`円/個 in 円/ダース`、`round(x, 1000円)`、`: level` の列と `subset … where lv >= "Warn"`、括弧の継続の `if(`、`avg(price weight qty)`、`list(id sort amount desc)`、`max(lv)`、`value … : 円` | 手計算と一致。実物の Excel で 44 個の式が全部一致（レベルの比べ・`list`・文字の `max` は値で、注が言う） |
+| 取り込んだ本の単位（`unit 箱 = 10個`）の上に `unit ケース = 4箱`、`written +00:00` と本の `zone +09:00`、複数の元の表の `col discount?`、`sort lv desc, id`、`lv in (` の継続、`countDistinct(lv)`、`page NAME "TITLE" attach sources`、`chart NAME "TITLE"`、複数行の `value`・`check`、scenario・test の `given` | 手計算と一致。実物の Excel で 37 個が全部一致。問い（`in ケース`、`by lv sort lv`）と `soro_explain` も同じ数 |
+| 取り込んだ本と違う中身の `unit 箱 = 12個` | 断る（「said twice, as two things」） |
+| `check x -1 < 0`（名前つきの check と読まれうる形） | 式として読む（`x - 1`）。名前つきは `check neg x - 1 < 0` |
+
+**見立て**: 文法は、前の 2 回の見立てのまま良い。今回当てた出口と組み合わせで、黙って違う数・違う意味は見つからなかった。断りの文を 2 つ直した。
+
+| 見つけたもの | 前 | 今 |
+|---|---|---|
+| `table t from "v*.csv"` の下の `col discount?` で、列の有無が違うファイル | SR221「'v2.csv' has the columns (…), but the files before it have (…)」だけ。手引きの「one version writes it, another not」から自然に書く形で、行き先を言わなかった | 1 つ目の SR221 に「Files of other columns are a table each …, put one under another by `table NAME from A, B`, where `col NAME?` is a column not all of them have」 |
+| レベルの断り（`lv = "INFO"`） | 「a format reads it so: {orders["a"].lv:level}」（式を format の中に入れた字）。新しい `: level` を言わない | 「(a format reads it so, {lv:level}; a column of a file, typed `col lv : level`)」。列でない式には `NAME` |
+
+**決めていないこと（利用者に聞く）: 1 つのパターンのファイルを、列の名前で読むか**。`from "exports/*.csv"` で版によって列が増えたファイルは、今は名前でパターンを分けられなければ 1 つの表に読めない。名前で読む形（ファイルごとに列の位置の対応を持つ）は、ファイルの表の列を**位置**で読む所すべてに関わる: `FieldColumn`（セルの熱い道）、輪郭読みの `file.Column(position)`、チャンクごとの種類（`ChunkCells.Kinds`）、グリッドと `soro_editRows` の書き込み。実装の手間ではなく、熱い道に 1 段の引き直しが入ることと、位置を前提にする所が覚える例外が理由で、今回は作らなかった（§0 の 4: 借金になる所を調べ、避けられないときは聞く）。避ける形の案は「違う見出しのファイルだけ、読むときに並べ直した写しを作る」（zip・JSON と同じ `MadeFiles`。そのファイルは読み取り専用になる）。
+
+**速さ**: `Soro.Bench` を、文法の直しの前（`0bf96a29`、作業ツリーを別に作って）と今とで交互に。100,000 行を 3 回ずつ（中央値）、1,000,000 行を 1 回ずつ。**静かな窓ではない**（測る前の CPU 35〜63%）。
+
+| | 前 → 今（100,000 行） | 1,000,000 行 |
+|---|---|---|
+| 本: ファイルを読んで全部計算 | 292 → 286 ms | 1,666 → 1,691 ms |
+| 本: キー入力の後 | 5.4 → 5.3 ms | 28.8 → 26.9 ms |
+| names: 全部 | 485 → 488 ms | 5,083 → 4,511 ms |
+| names: 全部、キー入力の後 | 178 → 178 ms | 1,834 → 1,757 ms |
+| ログ: 本（level・firstLine・shape・ピボット） | 437 → 416 ms | 3,083 → 2,964 ms |
+
+本の層の全項目が 0.88〜1.06 倍（100,000 行）、0.89〜1.13 倍（1,000,000 行、1 回ずつ）。遅くなったものは見つからない。
+
+**Bench の本が読めないまま測られていた**（§11.489 から）。単位の宣言を入れたとき、本らしい文字列の終わりに `unit 円` を足す道具が、Bench の 2 か所を壊していた: `names:` の本は、表の頭の文字列の終わり（`col 金額 : 円` の下）に `unit 円` が入り、その後ろにつなぐ `col` の行が「字下げされているが、上の行は下に何も取らない」（SR110）。「ピボットまで」の本は、`check` より前を切り出すので終わりの `unit 円` が落ちた（SR218）。**`names:` の 9 項目は、何も計算しない本を測っていた**（キー入力の後 178 ms のはずが 8 ms）。Bench は誤りを数字の下の 1 行で言っていたが、§11.489 の後はだれも Bench を回していなかった。
+
+- 直し: `unit 円` を本の頭に。**誤りのある本の数字は出さない**（`Sound`: 例外で止まる）。CI の Windows のジョブで `dotnet run -c Release --project Soro.Bench 2000` を回す（数字は見ない。本が本であることだけ）。
+- **教訓**: 本を書き換える一括の道具を使ったら、テストが通らない所（Bench、見本の外の文字列）も走らせて見る。§11.467 が「速さは直しの前と今を比べて変わらず」と言えたのは Bench を回したからで、§11.489〜§11.513 の「`Soro.Bench` は回していない（熱い道には触っていない）」は、回していれば 1 度目で気づけた。
+
+**実装の見立て**: 速さは変わっていない。保守のしやすさは、§11.507・§11.508 の見立て（新しいものを既存の 1 か所に寄せる）のまま。今回見つけた弱さは核ではなく周り: 測る道具が黙って壊れていた。
+
+**検査**: `EvtxTests.Files_of_other_columns_under_one_pattern_are_said_once_with_the_table_that_takes_them`、`LogReadingTests.A_level_is_read_as_level_writes_it_…` の期待。
+

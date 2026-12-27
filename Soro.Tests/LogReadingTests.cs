@@ -1570,7 +1570,9 @@ public class LogReadingTests
         File.WriteAllText(Path.Combine(dir, "a.log"), "2026-12-01 10:00:00 [INFO] up\n2026-12-01 10:01:00 [WARN] slow\n2026-12-01 10:02:00 [ERROR] down\n");
         var raw = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} [{level}] {message}\"\n", dir);
         Assert.Contains("\"INFO\" and \"Info\" are one level written two ways", raw.Query("count(t where level != \"Info\")"));
-        Assert.Contains("{level:level}", raw.Query("count(t where level != \"Info\")"));
+        Assert.Contains("(a format reads it so, {level:level}; a column of a file, typed `col level : level`)", raw.Query("count(t where level != \"Info\")"));
+        // (A cell that is no column by its name has none to put there: `{t["x"].level:level}` was said. DESIGN.md §11.514.)
+        Assert.Contains("compare level(first(t).level) with \"Info\" (a format reads it so, {NAME:level};", raw.Query("first(t).level = \"Info\""));
         Assert.Equal("2", raw.Query("count(t where level != \"INFO\")").Split("=> ")[^1].Trim());
         var read = new Workbook("table t from \"a.log\"\n  format \"{time:datetime} [{level:level}] {message}\"\n", dir);
         Assert.Equal("2", read.Query("count(t where level in (\"Warn\", \"Error\"))").Split("=> ")[^1].Trim());

@@ -73,6 +73,11 @@ static (double Median, double Max) Time(int runs, Action action)
 
 static void Report(string what, (double Median, double Max) t) => Console.WriteLine($"{what,-58} {t.Median,9:N3} ms   (max {t.Max:N3})");
 
+// A book that cannot be read calculates next to nothing, and its figure says nothing of the others: no figure then.
+// (A line said it under the figure, and for a day after the grammar changed nobody read it. DESIGN.md §11.514.)
+static Workbook Sound(Workbook wb) =>
+    wb.HasErrors ? throw new InvalidOperationException("the book of this figure has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error)) : wb;
+
 static void Tree(string text, int rows)
 {
     long before = GC.GetTotalMemory(true);
@@ -155,6 +160,8 @@ static void Book(string text, int rows)
     var dir = Directory.CreateTempSubdirectory("soro-bench").FullName;   // removed at the end of this method
     File.WriteAllText(Path.Combine(dir, "data.csv"), text);
     const string book = """
+        unit 円
+
         table 経費 from "data.csv"
           col 金額 : 円
           col 月 = 日付.yearMonth
@@ -167,16 +174,19 @@ static void Book(string text, int rows)
           col 計 = sum(金額)
 
         check sum(月別.計) = sum(経費.金額)
-        unit 円
         """;
     // Where the time goes: the same file under books that ask for more and more.
     int runs = rows > 50_000 ? 3 : 7;
-    Report("book: only the table (read the file, type the columns)", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\nunit 円\n", dir)));
-    Report("book: and two calculated columns", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\nunit 円\n", dir)));
-    Report("book: and a check over every row", Time(runs, () => new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n  check 税込 > 0円\nunit 円\n", dir)));
-
     Workbook? wb = null;
+    Report("book: only the table (read the file, type the columns)", Time(runs, () => wb = new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\nunit 円\n", dir)));
+    Sound(wb!);
+    Report("book: and two calculated columns", Time(runs, () => wb = new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\nunit 円\n", dir)));
+    Sound(wb!);
+    Report("book: and a check over every row", Time(runs, () => wb = new Workbook("table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\n  check 税込 > 0円\nunit 円\n", dir)));
+    Sound(wb!);
+
     Report("book: read the file and calculate everything", Time(runs, () => wb = new Workbook(book, dir)));
+    Sound(wb!);
 
     // As in the editor: the file is a tree that a keystroke changes, and the book is calculated
     // again from the version before (DESIGN.md §11.3).
@@ -199,12 +209,12 @@ static void Book(string text, int rows)
             typed = !typed;
             wb = new Workbook(text, dir, sources, previous: wb);
         }));
+        Sound(wb!);
     }
     Again("book: calculated again after a keystroke", book);
     Again("  of which: only the table", "table 経費 from \"data.csv\"\n  col 金額 : 円\nunit 円\n");
     Again("  of which: and two calculated columns", "table 経費 from \"data.csv\"\n  col 金額 : 円\n  col 月 = 日付.yearMonth\n  col 税込 = 金額 * 110%\nunit 円\n");
     Again("  of which: and the pivot, without the check", book[..book.IndexOf("check", StringComparison.Ordinal)]);
-    if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
     Report("book: the model for its preview (500 rows of each table)", Time(5, () => BookModel.Build(wb, 500).ToJson()));
     Directory.Delete(dir, true);
 }
@@ -218,6 +228,8 @@ static void Names(string text, int rows)
     var dir = Directory.CreateTempSubdirectory("soro-bench").FullName;   // removed at the end of this method
     File.WriteAllText(Path.Combine(dir, "data.csv"), text);
     const string head = """
+        unit 円
+
         value 税率 = 10%
         value 下限 = 5000円
         value 上限 = 80000円
@@ -234,7 +246,6 @@ static void Names(string text, int rows)
 
         table 経費 from "data.csv"
           col 金額 : 円
-        unit 円
 
         """;
     const string own = "  col 税込 = 金額 * 110%\n  col 倍 = 金額 * 2\n",
@@ -258,7 +269,7 @@ static void Names(string text, int rows)
         ("a table by its key", keyed), ("a table added up", added), ("an aggregate under a condition", under), ("all of them", values + keyed + added) })
     {
         Report("names: " + what, Time(runs, () => { wb = new Workbook(head + columns, dir, new BookSources(_ => tree)); Cells(wb); }));
-        if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
+        Sound(wb!);
     }
 
     // From the version before: after a keystroke in the file, and after a value of the book is changed.
@@ -316,7 +327,7 @@ static void Log(int rows)
         var book = $"table l from \"{Path.GetFileName(path)}\"\n" + (on != null ? "  day 2027-01-05\n" : "") + $"  format \"{format}\"\n"
             + "  col 段 = level(重さ)\n  col 頭 = firstLine(内容)\n  col 形 = shape(頭)\n\npivot 段別 from l\n  rows 段\n  col 件数 = count()\n";
         Report(what, Time(runs, () => { Touch(path); wb = new Workbook(book, dir); Gone(Made(path, format, on)); }));
-        if (wb!.HasErrors) Console.WriteLine("  ! the book has errors: " + wb.Diagnostics.First(d => d.Severity == Severity.Error));
+        Sound(wb!);
     }
     Whole("log: a book of it: level, first line, shape, a pivot", full, Dated, null);
     Whole("log: the same, times of a day given their day", clock, Clock, day);

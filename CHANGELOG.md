@@ -23,6 +23,14 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[books]` **Files of other columns under one pattern are told where they go** (DESIGN §11.514): `col discount?` under
+  `table t from "v*.csv"` whose files do not all have the column was refused with the two lists of columns alone
+  (SR221); the first of them now says the table that takes them, a table each under `table NAME from A, B`. And two
+  ways of writing one level (`lv = "INFO"`) are told with the column's type too, `col lv : level`.
+- `[tools]` **The bench stops at a book it cannot read** (DESIGN §11.514): since units are said before they are written
+  its books of names had a line out of place and calculated nothing, a line under each figure saying so; the figures
+  are of whole books again, held against the version before the grammar changed (none slower), and CI runs it on a few
+  rows.
 - `[Excel]` **A fit of some of the rows is formulas in the workbook too** (DESIGN §11.513): the parts of a `fit` under
   a `where`, of the line of one value of a `by` column (`byDevice["A"].slope`, and `byDevice[device].at(x)` on a row)
   and of a table with an empty x or y were written as their numbers; they are `SLOPE(IF(…),IF(…))`, `INTERCEPT`,

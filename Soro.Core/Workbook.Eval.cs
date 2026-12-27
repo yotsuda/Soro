@@ -1785,7 +1785,9 @@ public sealed partial class Workbook
                 && Level(ls) is var lv && lv == Level(rs) && LevelRank(lv) != null)
             {
                 var (cell, written) = b.Right is TextLit ? (b.Left, rs) : (b.Right, ls);
-                return Err("SR303", $"\"{ls}\" and \"{rs}\" are one level written two ways, and as texts never equal: write \"{(written == ls ? rs : ls)}\" as the cells write it, or compare level({ctx.Formula.Slice(cell)}) with \"{lv}\" (a format reads it so: {{{ctx.Formula.Slice(cell)}:level}})");
+                // (How the column itself is read so: by its name where the cell is a column, `orders["a"].lv` is none.)
+                string said = ctx.Formula.Slice(cell), name = said.All(ch => char.IsLetterOrDigit(ch) || ch == '_') ? said : "NAME";
+                return Err("SR303", $"\"{ls}\" and \"{rs}\" are one level written two ways, and as texts never equal: write \"{(written == ls ? rs : ls)}\" as the cells write it, or compare level({said}) with \"{lv}\" (a format reads it so, {{{name}:level}}; a column of a file, typed `col {name} : level`)");
             }
             // (One number written in hex two ways, `hr != "0x0"` of a log that writes 0x00000000: never equal as texts, and
             // every row was taken without a word. As the levels are. Soro-Lab r102, DESIGN.md §11.394. Written in the
