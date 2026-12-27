@@ -82,6 +82,10 @@ public class ScalingProbeTests
         ("countDistinct percentile", "  col a = countDistinct(who)\n  col b = percentile(price, 95%)\n", ""),
         ("aggregates by kind", "  col a = sum(price same kind)\n  col b = avg(price same kind)\n  col c = median(price same kind)\n", ""),
         ("aggregates by gid (many groups)", "  col a = sum(price same gid)\n  col b = max(same gid at)\n  col c = count(id same gid)\n", ""),
+        // (A weighted average and the values listed, of the rows the same as the one that asks; over the whole column;
+        // and a number turned into a unit the book declares, row by row. DESIGN.md §11.495, §11.499, §11.489.)
+        ("weighted average and list by a column", "  col a = avg(price weight qty same kind)\n  col b = avg(price weight qty same gid)\n  col c = listDistinct(kind same gid)\n  col d = listDistinct(who same kind)\n", "value w = avg(t.price weight t.qty)\nvalue l = listDistinct(t.who)\n"),
+        ("a unit turned into another, row by row", "  col a = price * 1個 in ダース\n  col b = sum(price * 1個 in ダース same kind)\n", "unit 個\nunit ダース = 12個\n"),
         ("aggregates by two columns", "  col a = sum(price same kind, who)\n  col b = count(id same who, gid)\n", ""),
         ("aggregate where", "  col a = sum(price where kind = \"a\")\n  col b = count(where price > floor)\n", ""),
         ("aggregate where by kind", "  col a = count(where price > floor same kind)\n  col b = sum(price where qty > 4 same who)\n", ""),

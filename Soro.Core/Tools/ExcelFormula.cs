@@ -767,6 +767,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // (Numbers in two units of time, `min(ms, minutes)`: the book puts them in one order by their seconds,
                 // Excel by the numbers written. DESIGN.md §11.486.)
                 if (row.Args.Select(a => TimeOf(a, s)).Where(k => k.Kind == Time.Counted).Distinct().Count() > 1) throw No("numbers in two units of time, which the book holds against one another by their seconds, and Excel as the numbers written");
+                // (The least and the most of texts, the first and the last in their order: MIN and MAX take numbers alone,
+                // and the cell was empty in Excel. DESIGN.md §11.511.)
+                if (row.Name is "min" or "max" && row.Args.Any(a => SideOf(a, s) is { Texts: true }))
+                    throw No($"{row.Name}(A, B, …) of texts: the {(row.Name == "min" ? "least" : "most")} of them is the {(row.Name == "min" ? "first" : "last")} in their order, and Excel's MIN and MAX take numbers alone");
                 // (By the names they always had, STDEV not STDEV.S, as the aggregates are: the newer ones need a mark in the file.)
                 string fn = row.Name switch { "avg" => "AVERAGE", "countNumbers" => "COUNT", _ => row.Name.ToUpperInvariant() };
                 string all = string.Join(",", row.Args.Select(a => Expr(a, s)));
@@ -1360,6 +1364,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
             // column is written as, which what reads this one would take for another. DESIGN.md §11.486.)
             if (c.Name is "min" or "max" && Holds(source, column).Counted != null)
                 throw No($"'{source.Name}.{column.Name}' holds lengths of time beside numbers of time, or numbers in two units of time: the {(c.Name == "min" ? "least" : "most")} of them is one of the cells as it is, and Excel's a number in the unit the column is written in");
+            // (The least and the most of a column of texts is the first and the last of them in their order; MIN and
+            // MAX take numbers alone, and of texts say 0. DESIGN.md §11.511.)
+            if (c.Name is "min" or "max" && SideOf(source, column).Texts)
+                throw No($"'{source.Name}.{column.Name}' holds texts: the {(c.Name == "min" ? "least" : "most")} of them is the {(c.Name == "min" ? "first" : "last")} in their order, and Excel's MIN and MAX take numbers alone");
             empties = c.Name is "sum" or "avg" or "count" && Empties(source, column);
             if (c.Name == "countDistinct")
             {
@@ -1382,9 +1390,10 @@ sealed class ExcelFormula(Workbook wb, Func<TableData, string> tableName, Func<s
                 // (COUNTA counts the "" a formula gives for an empty cell.)
                 "count" => range == null ? $"ROWS({table}[])" : empties ? $"SUMPRODUCT(({range}<>\"\")*1)" : $"COUNTA({range})",
                 "avg" => $"IFERROR(AVERAGE({range}),\"\")",
-                "min" => $"MIN({range})",
-                "max" => $"MAX({range})",
-                "median" => $"MEDIAN({range})",
+                // (Of no number at all the book says nothing; MIN and MAX say 0 and MEDIAN an error.)
+                "min" => $"IF(COUNT({range})=0,\"\",MIN({range}))",
+                "max" => $"IF(COUNT({range})=0,\"\",MAX({range}))",
+                "median" => $"IF(COUNT({range})=0,\"\",MEDIAN({range}))",
                 "product" => $"IF(COUNT({range})=0,\"\",PRODUCT({range}))",
                 "countNumbers" => $"COUNT({range})",
                 // (Each value counted once: one over how many times it is there, added up. As every Excel has it.)

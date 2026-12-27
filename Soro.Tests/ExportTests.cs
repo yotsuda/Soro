@@ -83,7 +83,26 @@ public class ExportTests
 
         var some = Formulas(Sheet(ExportBook(Book + "  - a, 1\n" + Asked).Parts, "values"));
         Assert.Equal("ROWS(残り[])", some["B2"]);
-        Assert.Equal("MIN(残り[n])", some["B3"]);
+        Assert.Equal("IF(COUNT(残り[n])=0,\"\",MIN(残り[n]))", some["B3"]);
+    }
+
+    // The least and the most of texts are the book's alone (MIN of them is 0 in Excel), and of a column with no number
+    // in it the book says nothing, where MIN and MAX said 0 and MEDIAN an error (DESIGN.md §11.511).
+    [Fact]
+    public void The_least_of_texts_is_written_as_a_value_and_of_no_numbers_as_nothing()
+    {
+        const string Book = "table t\n  key id\n  col word\n  col n\n  col grp\n  col low = min(word, grp)\n  - 1, pear, , p\n  - 2, apple, , p\n\n"
+            + "pivot p from t\n  rows grp\n  col first = min(word)\n\n"
+            + "value leastWord = min(t.word)\nvalue mostWord = max(t.word)\nvalue least = min(t.n)\nvalue most = max(t.n)\nvalue middle = median(t.n)\n";
+        var (result, parts) = ExportBook(Book);
+        var values = Formulas(Sheet(parts, "values"));
+        Assert.False(values.ContainsKey("B2") || values.ContainsKey("B3"));
+        Assert.Equal(("IF(COUNT(t[n])=0,\"\",MIN(t[n]))", "IF(COUNT(t[n])=0,\"\",MAX(t[n]))", "IF(COUNT(t[n])=0,\"\",MEDIAN(t[n]))"), (values["B4"], values["B5"], values["B6"]));
+        Assert.Empty(Formulas(Sheet(parts, "p")));
+        Assert.Contains(result.Notes, n => n.Contains("'leastWord'") && n.Contains("'t.word' holds texts: the least of them is the first in their order"));
+        Assert.Contains(result.Notes, n => n.Contains("'mostWord'") && n.Contains("the most of them is the last in their order"));
+        Assert.Contains(result.Notes, n => n.Contains("'p.first'") && n.Contains("holds texts"));
+        Assert.Contains(result.Notes, n => n.Contains("'t.low'") && n.Contains("min(A, B, …) of texts"));
     }
 
     // Excel has an empty cell and "" as the same (`=` of a formula that gives ""), and so has the book: a formula either way.
@@ -284,8 +303,8 @@ public class ExportTests
         Assert.Empty(result.Notes);
         var checks = Formulas(Sheet(parts, "checks")).Values.ToList();
         Assert.Contains("((SUM(t[wait])/86400)=(91.5/86400))", checks);
-        Assert.Contains("((MAX(t[wait])/86400)<=(120/86400))", checks);
-        Assert.Contains("(ROUND((MAX(t[at])-MIN(t[at]))*86400,3)/86400)", Formulas(Sheet(parts, "values")).Values);
+        Assert.Contains("((IF(COUNT(t[wait])=0,\"\",MAX(t[wait]))/86400)<=(120/86400))", checks);
+        Assert.Contains("(ROUND((IF(COUNT(t[at])=0,\"\",MAX(t[at]))-IF(COUNT(t[at])=0,\"\",MIN(t[at])))*86400,3)/86400)", Formulas(Sheet(parts, "values")).Values);
     }
 
     // (Two times apart where one of them is not a column of the row as it is written: the row named by its key, the row

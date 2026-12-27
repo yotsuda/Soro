@@ -140,7 +140,7 @@ public class JsonRowsTests
         var sheets = string.Concat(zip.Entries.Where(e => e.FullName.StartsWith("xl/worksheets/")).Select(e => new StreamReader(e.Open()).ReadToEnd()));
         Assert.Contains("HOUR(logs[[#This Row],[timeStamp]])", sheets);
         Assert.Contains("INT(logs[[#This Row],[timeStamp]])", sheets);
-        Assert.Contains("(MAX(logs[timeStamp])-MIN(logs[timeStamp]))", sheets);
+        Assert.Contains("(IF(COUNT(logs[timeStamp])=0,\"\",MAX(logs[timeStamp]))-IF(COUNT(logs[timeStamp])=0,\"\",MIN(logs[timeStamp])))", sheets);
         Assert.Contains("[h]:mm:ss", string.Concat(zip.Entries.Where(e => e.FullName == "xl/styles.xml").Select(e => new StreamReader(e.Open()).ReadToEnd())));
     }
 

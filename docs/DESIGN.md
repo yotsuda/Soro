@@ -16854,3 +16854,27 @@ chart 検量線の図 "検量線" from 標準液     // 名前で引く（`{{ �
 
 **検査**: `NoLettersHeldTests` 3 件（列を通す形と式を直に読む形の 23 組が同じ答え、加重平均、`countNumbers` の 2 つ）。直す前の核では、開発ビルドの CLI で 5・3・`""`・2 と、時間の長さの 0 個を見た。
 
+### 11.511 §11.510 の答えを実物の Excel と突き合わせた: 文字の `min`・`max`、数の無い列、値の型の緑（2026-12-27）
+
+§11.510 は「時間の長さの `countNumbers` は、書き出した式（`COUNT`）と前から食い違っていたはず、今は揃うはず」と置き、実物の Excel では見ていなかった。`tools/Check-Xlsx.ps1` で、§11.510 の検査と同じ形の本（列を通す形と式を直に読む形、時間の長さの `countNumbers`）を当てた。
+
+**§11.510 の答えは Excel と一致した**（`countNumbers` の列・行の中、`""` を返す式の集計は値で書かれる）。その横で、前からの食い違いを 3 つ見つけた:
+
+| 書き方 | 本 | Excel（前） | 今 |
+|---|---|---|---|
+| `min(t.word)`・`max(t.word)`（文字の列。ピボットの `col first = min(word)`、`min(word same grp)` も） | 並びの最初・最後（`apple`・`pear`） | 0（`MIN`・`MAX` は数だけを取る） | 値で書き、注で言う: 「't.word' holds texts: the least of them is the first in their order, and Excel's MIN and MAX take numbers alone」 |
+| `min(w1, w2)`・`max(w1, w2)`（行の中、文字の列） | 同じ | 空（`IF(COUNT(…)=0,"",…)` が空にした） | 値で書き、注で言う |
+| `min(t.n)`・`max(t.n)`・`median(t.n)` で、列に数が 1 つも無い | 空 | 0・0・`#NUM!` | `IF(COUNT(範囲)=0,"",MIN(範囲))`（`product` と同じ形。条件つきの形は前から空） |
+
+- 文字かどうかは、列の中身（`SideOf(表, 列).Texts`）で見る。`countDistinct` が大小文字を見るのと同じ道具で、結果は表と列ごとに覚える。型を書いていない列も、書いた本のとおりに判る。
+- 数の無い列の `IF(COUNT(…)=0,…)` は、今の中身によらずいつも書く（Excel の側で列を空にしても同じ答えになる）。式は長くなる（`MAX(t[at])-MIN(t[at])` が `IF(COUNT(t[at])=0,"",MAX(t[at]))-IF(…)`）。`avg` の `IFERROR(AVERAGE(…),"")` と同じ扱い。
+- 見本 25 冊（式 14,780 個）は、直した後も全部一致・修復なし。
+
+**値の型の緑**（§11.507 の表の最後に残っていたもの）。値の単位（`ValueKey`）の緑は宣言（`slot.Decl`）だけで、型の文字（`: 月次`）が何に解決されたかを含んでいなかった。`value r = 0.5 : 月次` は、表 `月次` があれば SR218 で型なし、表の名前を変えて `unit 月次` を足せば単位 `月次` の型（数 0.5 は SR302）。値の行は同じなので、エディタの中では前の版の値を取った: 開き直した本と、所見も値も違う。逆の向きも同じ。今は緑に解決した型（`Kind` と `ToString()`）を入れる。列は前から入れている（`GreenOf`）。
+
+**速さ**（「次の仕事」にあった 2 つ。静かな窓は頼んでいない: 測ったとき CPU 18%）: `ScalingProbeTests` に 2 行を足した。行を 4 倍（16,000 → 64,000）にして、`avg(x weight w same k)`・`listDistinct(x same k)` は 3.7 倍（182 → 673 ms）、宣言した単位への換算を行ごとに（`price * 1個 in ダース` と、その `sum(… same kind)`: `Based` の `NoteUnits`）は 2.9 倍（208 → 601 ms）。隣の `sum(price same kind)` ほか 3 列は 4.0 倍（122 → 489 ms）。どちらも行に比例で、行 × 行は無い。換算 1 回あたりの絶対の重さ（64,000 行 × 2 回で 0.6 秒）は、式を直に集計する行（`sum(price * qty)` 2 列で 0.4 秒）と同じ桁。
+
+**答えが変わる本**: 無い（本の答えは同じ。Excel のブックの式と値が変わる）。エディタの中で、表の名前と単位の名前を入れ替えた直後の値の所見が、開き直した本と同じになる。
+
+**検査**: `ExportTests.The_least_of_texts_is_written_as_a_value_and_of_no_numbers_as_nothing`、式の期待 4 か所（`ExportTests`・`JsonRowsTests`）、`TypeOfAValueTests` 5 通り（直す前の核で 2 通りが落ちることを見た）、`ScalingProbeTests` の 2 行。実物の Excel: スクラッチの本 4 冊（`held`・`spans`・`least`・`row`）と見本 25 冊。
+

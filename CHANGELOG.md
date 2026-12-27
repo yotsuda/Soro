@@ -23,6 +23,15 @@ written (`unit 円`), how the whole book is stands under `book`, a test has a na
 says its kind and its columns, and its title after its name. Some answers change without a word: see
 `after` a row of a pair (now after it ended) and `or` over empty cells below.
 
+- `[Excel]` **The least and the most of texts, and of no number at all, are the book's in the workbook too** (DESIGN §11.511):
+  `min(t.word)` of a column of texts was written `MIN(t[word])`, which is 0 in Excel where the book says the first in
+  their order (`max` the same, in a pivot too, and `min(a, b)` across a row of texts was an empty cell there): they are
+  written as values now, with a note. And of a column with no number in it, `min`, `max` and `median` are nothing in the
+  book: Excel said 0, 0 and `#NUM!`, and says nothing now (`IF(COUNT(…)=0,"",MIN(…))`). Found holding the answers
+  of §11.510 against Excel itself, which agree: `countNumbers` of lengths of time, down a column and across a row.
+  **Fixed** beside it: a value whose type is a table's name (`value r = 0.5 : 月次`, refused) stayed as it was, in an
+  editor, when the table was renamed and the name became a unit's, and the other way: the value was taken from the
+  version before by its lines alone.
 - `[books]` **A text of no letters is no value where an aggregate reads it off a formula either** (DESIGN §11.510):
   `count(t.tag ?? "")` counted every row and `countDistinct` the `""` for one more, where `col z = tag ?? ""` and
   `count(t.z)` counted the rows that hold something; so of `first`, `last`, `only`, `min`, `max`, `prev`, `next`, the

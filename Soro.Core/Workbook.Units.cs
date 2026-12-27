@@ -1647,17 +1647,20 @@ public sealed partial class Workbook
         if (slot.Calc != null) return ReferenceEquals(slot.Calc, Settling) ? null : slot.Calc;
         if (t_beside != null) Alone($"settling the value {slot.Decl.Name}");
         var key = new ValueKey(slot.Decl.Name);
+        // (With the type its lines come to: `: 月次` is none while a table goes by the name, SR218, and a unit once the
+        // table is renamed. By the same lines the value of the version before was taken, held to no type. §11.511.)
+        var green = new Green(slot.Decl, slot.Type?.Kind, slot.Type?.ToString());
         slot.Calc = Settling;
         Calc unit;
         try
         {
-            if (Kept(key, slot.Decl) is { } kept)
+            if (Kept(key, green) is { } kept)
             {
                 slot.Value = (Value)kept.Made!;
                 return slot.Calc = kept;
             }
             slot.Busy = true;
-            unit = Make(key, slot.Decl, () =>
+            unit = Make(key, green, () =>
             {
                 var v = Worked(slot.Decl.Formula, new Ctx(null, 0, null, slot.Decl.Formula, null));
                 // (`value` gives a name to what a formula comes to, a row as well; `mark` names a row and stars it, of whatever
