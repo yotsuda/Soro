@@ -866,6 +866,7 @@ public static partial class Inspector
         }
         int filesFound = all.Count;
         long bytesFound = all.Sum(f => f.Length);
+        var listed = all.ToList();
         all = [.. all.Except(denied.Select(d => d.File))];
         // A workbook of Excel and a zip are read, each as a folder of its own (§11.228, §11.224), and are no table of this
         // folder's: a workbook beside logs is mostly a report written of them, and its sheets are no kind of the logs.
@@ -1346,6 +1347,16 @@ public static partial class Inspector
         }
         if (denied.Count > 0)
             sb.AppendLine($"Could not be opened ({denied.Count:#,0}): {string.Join(", ", denied.Take(8).Select(d => $"{Rel(d.File)} ({d.Why})"))}{(denied.Count > 8 ? ", …" : "")}. They are in no table below{(denied.Any(d => d.Why == "access denied") ? "; to read them, run as one who may (an administrator), or copy them out" : "")}.");
+        // (Who holds files of it open now: the program that writes them is running, and they are not finished. A page
+        // said of a service still running that it "ended after 8 seconds", by the time of the file it held. Asked of
+        // them all at once, which is quick where none is held; then of the last written one by one, for two seconds.
+        // Soro-Lab r140, DESIGN.md §11.527.)
+        if (HeldOpen.Of([.. listed.Select(f => f.FullName)]) is { Count: > 0 } holders)
+        {
+            var (held, notAsked) = HeldOpen.Each([.. listed.OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName)], TimeSpan.FromSeconds(2));
+            string which = held.Count == 0 ? "" : $" (of those last written: {string.Join(", ", held.Take(8).Select(h => Path.GetRelativePath(root.FullName, h.File).Replace('\\', '/')))}{(held.Count > 8 ? ", …" : "")}{(notAsked > 0 ? $"; {notAsked:#,0} not asked of" : "")})";
+            sb.AppendLine($"Open in a program now: {HeldOpen.Said(holders)} {(holders.Count == 1 ? "holds" : "hold")} files of this folder open{which}. {HeldOpen.Means} {Asked("one file")} says who holds that one.");
+        }
         foreach (var (copy, of) in copies)
             sb.AppendLine($"{copy} holds lines of {of} over again (every line looked at, its first and its last, is in {of} too): it is left out of the book, where its rows would be counted twice.");
         if (unread.Count > 0)
@@ -1507,6 +1518,15 @@ public static partial class Inspector
     /// <summary>What a file, a folder or a pattern of files holds. byCommand: said to one at a command line, its next
     /// steps the commands of `soro`, not the tools of the MCP server.</summary>
     public static string Describe(string path, bool byCommand)
+    {
+        string said = Described(path, byCommand);
+        // (Of one file, who holds it open now: after what it holds. The folder says it of its files itself.)
+        if (path.IndexOfAny(['*', '?']) < 0 && !Directory.Exists(path) && File.Exists(path) && HeldOpen.Of([Path.GetFullPath(path)]) is { Count: > 0 } holders)
+            said += $"\n{Path.GetFileName(path)} is open in a program now: {HeldOpen.Said(holders)}. {HeldOpen.Means}";
+        return said;
+    }
+
+    static string Described(string path, bool byCommand)
     {
         if (Directory.Exists(path)) return Folder(path, null, byCommand, out _);
         if (path.IndexOfAny(['*', '?']) < 0 && Packed.Into(Path.GetFullPath(path)) is { } packed) return Unpacked(path, packed.Archive, packed.Inside, byCommand);

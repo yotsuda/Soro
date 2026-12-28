@@ -161,7 +161,7 @@ Under `table`:
 | a CSV file whose names a formula cannot write (`length(cm)`, `unit price`) | `col length from "length(cm)" : cm` under it, a line for each such column (not `names`: the first line stays the names) |
 | several with the same header | `from "runs/*.csv"`, or a list (`from "A.csv", "B.csv"`: in that order) |
 | several whose headers differ (a column more in a later version, another order) | the same, with `col NAME?` under it for each column not all of them have: read by the columns' names, empty where a file has none (a cell of a file whose header is not the table's is not written from the book) |
-| the files themselves, read or not (a program's binary logs) | `each file` under `table unread from "*.bin"`: a row for each, `file`, `size` (bytes), `modified`; nothing in them is read |
+| the files themselves, read or not (a program's binary logs) | `each file` under `table unread from "*.bin"`: a row for each, `file`, `size` (bytes), `modified` (its last write: no end of a program that still holds it); nothing in them is read |
 | files in a zip, or packed with gzip | a zip is a folder: `from "case.zip/logs/*.log"`, `from "*.zip/**/*.log"`; a `.gz` is the file it holds: `from "app*.log*"` reads `app.log` and `app.1.log.gz` as one. Read only. Rows are named in it (`case.zip/logs/Agent.log:120`) |
 | a sheet of a workbook of Excel (`.xlsx`, `.xlsm`) | a workbook is a folder of its sheets: `from "grades.xlsx/task1"`, `from "*/grades.xlsx/task1"`; of one sheet, `from "grades.xlsx"`. `range B3:F40` under the table says which cells (`range B3`: to the last held), past a title over the table (refused without it) and a row of totals. A cell is what Excel shows (a formula's value, a date by its format). Rows are named by their row of the sheet (`task1:7`). Read only; `soro_inspectFile` writes the `range` |
 | a database (SQLite; LiteDB 5); a Windows event log (`.evtx`) | a folder of its tables (`from "History/urls"`, rows by rowid); the table of its events (`tasks:logs2`). Read only |
@@ -645,7 +645,7 @@ pair jobs from sessions
 - `col took = ended - began` is empty where it did not end.
 - Of a `start` and an `end`, the other columns are those of the row that begins (`began.COLUMN` too; so is the K of `same K` asked by its row: where the row that ends it is of another K, SR326 says so); a `col` of the pair by a name that row has is the pair's (`col exitCode = ended.exitCode`), and the row's stays `began.exitCode`. Shown: `by`, the two times, its `col`s
   (`show *` for all). A table made from the pair shows the same, and what it calculates itself.
-- `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note` as under a table. Its `where` is
+- `where`, `sort`, `top`, `show`, `hide`, `total`, `check`, `warn`, `mark`, `note "…"` as under a table. Its `where` is
   asked of its rows, as its `col`s are: `where took > 5min`, `where ended is empty`, `where none(succeeded after this
   same file)` (after it ended), of a run `where count() > 3`. Which rows it is made from is said before it: a pair
   from a `subset` of them.

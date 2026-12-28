@@ -17340,3 +17340,41 @@ pair updateChecks from updateXml
 
 **検査**: `OneHundredThirtyNinthTimeTests`（対の行の `same K` の断りが `by K` を言い、ファイルの表の文を言わない; その行を足すと答える; どちらにも無い名前は前のまま; `days`・`hours`・`datediff` の断りが `/ 1d` を言い、その書き方が答える）。
 
+### 11.527 140 回目の試用（r140、OneDrive FileSyncHelper のログ）: いまファイルを開いているプログラムを `soro_inspectFile` が言う（2026-12-28）
+
+Lab の `trials/r140_20261228`。`C:\Program Files\Microsoft OneDrive\FileSyncHelper\logs`（.odl 21、.aodl 1、SQLite の .otc と -wal・-shm、.keystore）。**ログは全部 binary で、Soro は 1 行も読んでいない**: 答えはファイルの名前（`filename "…"` で開始の分・pid・通し番号）と大きさ・更新時刻（`each file`）から出た。断り 5 回（本 4、問い 1）はどれも返った文だけで直り、手引きの読み直しは断り以外の 1 回。Soro が出した数は、pwsh の数え直しと全部一致。**黙って違う答えが 1 つ**。
+
+**1. 動いているプロセスを「8 秒で終わった」と書いた（道具が言えることを言っていなかった）**
+
+- 起きたこと: `pivot sessions from files` の `col lasted = lastWrite - began`（`lastWrite = max(modified)`）を、ページが「プロセスが動いていた長さ」と読んだ: 「引き継ぎをしないプロセスはどれも 1 分足らず」に `{{ check all(brief, lasted < 1min) }}` が ✓。pid 27512 はサービスとして今も動いていて、その .aodl を開いたままだった。読み手は Soro の外（pwsh で「別のプロセスが使用中」、`Get-Process -Id 27512`）で気づいた。計算は正しい。誤りは「更新時刻 = 終わった時刻」という読みで、check は式どおりのことを確かめている。
+- 道具の側で言えること: **そのファイルを、いま、どのプログラムが開いているか**。書き手が開いたままのログは終わっていない。§11.517（書き込み中のログを今の長さで読む）と同じ事情の、時刻の側。
+- **どう尋ねるか**: Windows の Restart Manager（`rstrtmgr.dll` の `RmStartSession`・`RmRegisterResources`・`RmGetList`）。ファイルを開かない（書き手とぶつからない）、管理者でなくても別のセッションのサービスを名指す（この機械で `FileSyncHelper pid 27512`、種類はサービス）。「書き込みを拒む共有で開いてみる」は採らなかった: 誰も開いていない瞬間は開けてしまい、その間に書き手が開こうとすると書き手が失敗する（1 行ずつ開いて閉じるログ）。診る相手に触らない。
+- **費用（この機械で測った）**: 誰も開いていなければ、まとめて 1 度で 145 ファイル 20〜30 ms、500 ファイル 60 ms（3,000 を 1 度に渡すと断られた: 500 ずつ）。開いているものがあると、まとめて尋ねるのに 4.5 秒（OneDrive の 26 ファイル）〜7 秒（Steam の 62 ファイル）、1 ファイルずつは開いているもので 0.3 秒・いないもので 16〜100 ms。
+- **決めたこと: 本の列にはしない。`soro_inspectFile` が 1 度言う**。`each file` の列（`openBy`）にすると、計算のたびに尋ねることになり（MCP・CLI は呼び出しごと）、開いているファイルのあるフォルダで毎回数秒。しかも値がファイルの長さと時刻に現れない（開いただけでは何も変わらない）ので、作ったファイルの使い回しと `BookCache` の見分けの外になる。見送る理由は動かすときの重さと、古い値が黙って残ること。
+- 入れたもの（`Soro.Core/Tools/HeldOpen.cs`、Inspector の 2 か所）:
+  - フォルダ: 「Open in a program now: FileSyncHelper (pid 27512, a service) holds files of this folder open (of those last written: …aodl, …otc-shm, …otc-wal; 11 not asked of). Where that is the program that writes a file, it is running and the file is not finished: its time (`modified`) and its last line are the latest so far, not when the program ended or how long it ran. soro_inspectFile on one file says who holds that one.」まとめて尋ねて誰もいなければ何も言わない。いれば、最後に書かれた順に 1 つずつ 2 秒だけ尋ね、届かなかった数を言う。
+  - ファイル 1 つ: 答えの後ろに「X.aodl is open in a program now: FileSyncHelper (pid 27512, a service). …」。
+  - プログラムはプロセスの名前（`FileSyncHelper`、`cmd`: プロセスの一覧で引く名前。言語で変わらない）、取れなければ Windows の説明。同じ名前は pid を並べる。Soro 自身は挙げない（読んでいる側）。
+  - **Windows だけ**。ほかの OS では尋ねず、何も言わない（「誰も開いていない」とは言っていない）。Restart Manager が答えないとき（セッションが 64 を越えた、など）も何も言わない。
+  - 開いているのが書き手とは限らない（ビューアも挙がる）ので、文は「それが書き手なら」と言う。
+- 手引き: `write` の `each file` の行の `modified` に「(its last write: no end of a program that still holds it)」。`write:logs` の対の行の `note` を `note "…"` に（下の 2）。
+
+**2. 断り 5 回（どれも文だけで直った。直していない）**
+
+- `time(hhmm)` → SR216 が `timespan` を言う。`value handovers = sessions where handedOver` → `subset`（§11.517 の文）。`ext != ""` → `is not empty`。`note silentBefore: …` → `note "…"`。ページの字下げ 1 字 → 2 字。
+- 手引きへの望み 2 つのうち、`note` の引用符は対の節（`write:logs`）が「`note` as under a table」としか言っていなかった: `note "…"` に。`value` に行を入れられないことは `tasks:logs` に足さない（上限の際。断りの文で 1 度で直る）。
+- `filename "…"` と `pivot … rows … col …` は、読んだ部に書き方が無いまま推量で 1 度で通った。
+
+**3. binary の中の文字列（`strings()`）: 作っていない。利用者に聞く**
+
+- 望み: `table odl from "*.odl"` に `matchCount(strings(), "UnexpectedFailure")`。読み手は pwsh で .odl から ASCII の並びを拾い、`UnexpectedFailure` を 6 個見つけた（3 つのファイルに 2 個ずつ）。水準の欄か値かは分からない、と自分で書いている。
+- 作れば「binary を、中の文字の並びを行として読む」新しい種類の元になる（行は記録ではなく、圧縮・難読化された部分は出ない）。数は「見つかった並びの数」で、誤りの数ではない。Soro の価値は信頼できる数字（プレビューと並ぶ柱）なので、「数えられない」と言う今の答えのほうが正しい、とも読める。一方、製品のログが binary のとき、テクサポが最初に手に取るのは `strings` で、場所（ファイルとバイトの位置）つきで本に引ければ証拠になる。初めての要望。製品の向きに関わるので、案を見せて決めてもらう。
+
+**直していないこと（集めるだけ）**
+
+- ✓ の付いた check が、文の言うことと別のことを確かめている（`lasted < 1min` と「1 分足らずで終わった」）。文の意味は読めない。この回の形は 1 で元を断った。
+- フォルダの「開いている」は 2 秒で届いた分だけファイルを名指す（この回は 26 のうち 15 に尋ね、.otc 本体は届かなかった: プログラムと pid は全部言えている）。
+- パターン（`…/*.log`）を尋ねたときは言わない（フォルダと 1 ファイルだけ）。
+
+**検査**: `OneHundredFortiethTimeTests` 4 件（フォルダが、ファイルを開いたままの `cmd` を pid つきで言い、開かれていないファイルは挙げない; ファイル 1 つも言い、プログラムが終われば言わない; 自分が開いているファイルは挙げない; 同じ名前はまとめて言う。Windows でだけ確かめる）。実物（`soro-dev`）: 上の 2 つの文が r140 のフォルダと .aodl で出た。
+

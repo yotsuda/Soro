@@ -18,6 +18,14 @@ to the GitHub Release as it is.
   it the pair's, `by file`. `days(b - a)`, `hours(…)`, `datediff(…)` say how many days a length of time is:
   `(b - a) / 1d`.
 
+### Tools and the MCP server
+
+- `[mcp]` `[cli]` **Who holds a file open now is said (Windows).** `soro_inspectFile` and `soro inspect` say, of a folder,
+  which programs hold files of it open (`FileSyncHelper (pid 27512, a service)`) and which of the files last written
+  they hold; of one file, who holds it. A log its program still holds is not finished: its time (`modified` of
+  `each file`) and its last line are the latest so far, not when the program ended. Nothing is opened to find out, and
+  nothing is said where none is held.
+
 ### Fixed
 
 - `[books]` `subset late where time >= last(pkgs).earliest` under a table, with `pivot pkgs` made from another subset
