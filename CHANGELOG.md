@@ -4,6 +4,24 @@ Notable changes to Soro are recorded here, newest first. Release notes are taken
 the topmost section is the version being tagged, and the release workflow attaches that section
 to the GitHub Release as it is.
 
+## 0.4.1
+
+### Pages, claims and findings
+
+- `[pages]` **What a sentence says of the rest, after its claim, is told (SR322).** "Only these
+  `{{ count(long) }}` are longer than a day `{{ check count(long) = 2 }}`, the rest are a day apart" had its ✓, which is
+  of the two; of the rest nothing was held to the data. `the rest`, `the others`, `everything else`, `ほかは`, `残りは`,
+  `以外は` after the last claim of a sentence, with nothing quoted after them, are told, with the claim to write
+  (`{{ check all(TABLE where not …, CONDITION) }}`); in a sentence with no claim they are told as "every" is.
+
+### Fixed
+
+- `[books]` `subset late where time >= last(pkgs).earliest` under a table, with `pivot pkgs` made from another subset
+  of that table, was refused: "'pkgs' is read while the tables are made, before it is made" (SR215), of a ring there
+  was none of. So was a column of the table that reads such a pivot. A table made from another now waits for what the
+  columns it names read, when waiting for what all the columns read lets none be made.
+- `[mcp]` The first part of the guide to logs (`tasks:logs`) says that a `\` in a text is written once.
+
 ## 0.4.0
 
 For technical support: a customer's logs, from the zip to the answer

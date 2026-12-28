@@ -19,6 +19,14 @@ public sealed partial class Workbook
     [GeneratedRegex(@"^\s*check\b|(?<![\p{L}\p{Nd}_.])(?:all|none|any|only)\s*\(", RegexOptions.CultureInvariant)]
     private static partial Regex HoldsToTheData();
 
+    // "The rest", "ほかは", "残りは", "それ以外は": of every row but those just counted. Said as "every" is where the sentence
+    // holds nothing to the data; and said after the sentence's claim too, which is of what stands before it: "1 日を超える
+    // のはこの {{ count(longQuiet) }} 回だけで {{ check count(longQuiet) = 2 }}、ほかは 1 日おきの報告の間" had its ✓, and of
+    // the other 94, 28 were not a day apart. (The other words are not told after a claim: "すべて" there says again, more
+    // often than not, what the claim holds.) Soro-Lab r138, DESIGN.md §11.525.
+    [GeneratedRegex(@"(?:その他|ほか|他|残り|以外)(?:の\p{L}{1,8}?)?[はも]|(?<![\p{L}])(?:the rest|the others|all others|all the others|everything else|all else)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex OfTheRest();
+
     void SayEveryUnheld()
     {
         int told = 0;
@@ -27,11 +35,31 @@ public sealed partial class Workbook
                 foreach (var sentence in SentencesOf(text.Text.Split('\n'), _ => false))
                 {
                     if (sentence.Heading || !sentence.Said.Contains("{{", StringComparison.Ordinal)) continue;
-                    var quoted = Regex.Matches(sentence.Said + "\n" + sentence.Beside, @"\{\{(.*?)\}\}").Select(m => m.Groups[1].Value).ToList();
-                    if (quoted.Exists(q => HoldsToTheData().IsMatch(q))) continue;
+                    if (Regex.Matches(sentence.Beside, @"\{\{(.*?)\}\}").Any(m => HoldsToTheData().IsMatch(m.Groups[1].Value))) continue;
+                    // (Where the last claim of the sentence ends: what it holds stands before it.)
+                    int held = Regex.Matches(sentence.Said, @"\{\{(.*?)\}\}").Where(m => HoldsToTheData().IsMatch(m.Groups[1].Value)).Select(m => m.Index + m.Length).DefaultIfEmpty(0).Max();
                     // (Not of what is quoted, nor of what is said in another's words or as code.)
-                    string plain = Regex.Replace(sentence.Said, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", " ");
-                    if (OfEveryOne().Match(plain) is not { Success: true } word) continue;
+                    string plain = Regex.Replace(sentence.Said, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string(' ', m.Length));
+                    // ("The rest" with nothing quoted after it: "ほかの時期は {{ count(a) - count(b) }} 行だけ" counts the rest, and
+                    // "最古の残りは {{ 最初.at }}" names one of them, which the quote holds. Both were told, of the pages of
+                    // the trials, before this was asked.)
+                    Match? Unquoted(int from)
+                    {
+                        for (var m = OfTheRest().Match(plain, from); m.Success; m = m.NextMatch())
+                            if (sentence.Said.IndexOf("{{", m.Index, StringComparison.Ordinal) < 0) return m;
+                        return null;
+                    }
+                    if (held > 0)
+                    {
+                        if (Unquoted(held) is not { } rest) continue;
+                        if (told++ >= 6) return;
+                        lock (_said) _said.Add((text.At, 1 + sentence.Line, new Diagnostic("SR322", Severity.Info,
+                            $"The page '{page.Name}' (line {LineOf(text.At) + 1 + sentence.Line}): the sentence says `{rest.Value}` after its claim, and the claim is of what stands before it: nothing holds what is said of the rest to the data. "
+                            + "A claim of its own after it, before the full stop: `{{ check all(TABLE where not …, CONDITION) }}` (of every row of the rest), "
+                            + "`{{ check none(TABLE where not … and …) }}` (of not one): ✓ where it holds, and where it does not, the rows", 0)));
+                        continue;
+                    }
+                    if ((OfEveryOne().Match(plain) is { Success: true } every ? every : Unquoted(0)) is not { } word) continue;
                     if (told++ >= 6) return;
                     lock (_said) _said.Add((text.At, 1 + sentence.Line, new Diagnostic("SR322", Severity.Info,
                         $"The page '{page.Name}' (line {LineOf(text.At) + 1 + sentence.Line}): the sentence says `{word.Value}` beside what it quotes, and nothing holds it to the data: "

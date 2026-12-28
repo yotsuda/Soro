@@ -103,7 +103,7 @@ pair episodes from connectFailed
 - A `subset` further in is of the rows of the one above it; `others`, what the ones beside it leave;
   a row two keep counts twice: the later says `and not connectFailed`.
   While `count(unsorted)` is not 0, look at them: `unsorted show time, message, at`. `marked`: its rows have a ★ in the
-  preview, the few a reader is to look at (all of them, `logs marked`).
+  preview, the few to look at (all of them, `logs marked`).
 - A condition reads `has` (in any case), `has any ("a", "b")`, `not has`, `starts`, `is empty`, `and`, `or`, `in (…)`. Within an aggregate's
   brackets a name is of the rows counted, and `this` is the row that asks; `same file`: of its file. Outside them a name is
   the row's own, under a pair too: `began.message`, `recovery.time - began`; inside, `this.began.message`.
@@ -111,12 +111,12 @@ pair episodes from connectFailed
 - Rows whose value some row of another table has (an id that failed, and all its lines): `logs where any(connectFailed same id)`, not `in`. By an id the lines name, not by a window of time: `any(finished same id)`.
 - Lines whose Warn is of no matter: a `subset harmless where …` beside, and `where level >= "Warn" and not harmless` in warnOrMore: the level stays as written.
 - A row of a `run` is its rows: `count()`, `countDistinct(file)`, `count(where …)` under the pair are of them, and it has no column of one row (`began.message`). `by file`: a row for each run of each file (one outage two files write of is two rows: its line in the answer says how many by time alone), then `same file` is the run's: `first(succeeded after this same file)`; `after this` alone goes over every file.
-- A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")` (`{}`: a word; `{:text}` last, to the line's end); a number the lines say,
+- A part of a text: `find message "Client/{version} ("` under the table, a column (up to the `?` of an address, `"Client/{version}?"`); in a formula, `find(message, "Client/{} (")` (`{}`: a word; `{:text}` last, to the line's end; a `\` is written once); a number the lines say,
   in the sentence itself, `{{ only(find(logs.message, "retry in {:int} s")) }}` (the same on every one); the largest of one id's,
   `{{ max(find(logs.message, "try #{:int}") where id = first(connectFailed).id) }}`. A code in hex,
   `{hr:hex}` or not, compares as a number, unquoted: `hr != 0`, `hr = 0x80070005`.
 - How many times a value changed: `count(logs where changed(version by writer))`, each writer apart (without `by`, two that each say
-  their own change it to and fro). `count(byVersion)` of a pivot by version is how many versions there are, not how often it changed. The one now, `last(byVersion).version`, since `last(byVersion).earliest`
+  their own change it to and fro). `count(byVersion)` of a pivot by version is how many versions, not how often it changed. The one now, `last(byVersion).version`, since `last(byVersion).earliest`
   (with `sort earliest` under the pivot): not `byVersion["26.2"]`, a key typed, which stays when the next version comes.
 - Each number of a sentence is quoted, `{{ … }}` (a section of the page is `4.`: a bare `4` is a number typed); each "every" and "none" has its claim in the same
   sentence, before the full stop, `{{ check … }}`: ✓, or ✗ with where it fails (a question too:

@@ -613,11 +613,11 @@ public sealed partial class Workbook
     static bool Chooses(TableData t) =>
         t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && (t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null);
 
-    // Makes a table that waits to be made, if what it is made of is made (with `waits`, the tables it reads too). False:
-    // it waits still.
-    bool Make(TableData t, bool waits)
+    // Makes a table that waits to be made, if what it is made of is made (with `waits`, the tables it reads too; with
+    // `narrow`, those it reads by the columns it names of what it is made from, not by all of them). False: it waits still.
+    bool Make(TableData t, bool waits, bool narrow = false)
     {
-        if (waits && ReadWhileMade(t).Any(r => !r.Built)) return false;
+        if (waits && ReadWhileMade(t, narrow).Any(r => !r.Built)) return false;
         if (Chooses(t) || _loaded.ContainsKey(t))
         {
             // The rows of the file (or the book), with every column calculated in their order, are a table without a
@@ -672,9 +672,19 @@ public sealed partial class Workbook
 
     // The tables a table may read while it is made, besides those it is made of and joins: named in its `where`, and in
     // the columns it and the tables under it calculate (a `where`, a `sort`, a pivot's rows read those).
-    List<TableData> ReadWhileMade(TableData t)
+    //
+    // `narrow`: of the tables it is made from, only the columns it names, and those they are calculated from, in place of
+    // all their columns. So a table is made when all it waits for stand in a ring that it is not in itself: `subset late
+    // where time >= last(pkgs).earliest` beside `subset pkgRows where pkg is not empty` of one table, and `pivot pkgs
+    // from pkgRows`. By all the columns, each table made from that one waits for pkgs (a column of it, `late`, reads it)
+    // and pkgs for pkgRows; pkgRows reads `pkg` alone, and can be made. The first of them in the book was made, which
+    // was `late` when it stood first, and it said pkgs was read before it was made, of a ring there was none of
+    // (Soro-Lab r138; DESIGN.md §11.525).
+    List<TableData> ReadWhileMade(TableData t, bool narrow = false)
     {
         var under = new HashSet<TableDecl>();
+        // (The tables it is made from, of which the columns named alone are read: `narrow`.)
+        var below = new List<TableDecl>();
         var named = new HashSet<string>();
         // (Those named as rows, `count(拒否)`, `last(拒否)`: alone in a condition a subset is a column of true and false of
         // the table it is of. Taken for its rows, two subsets that name each other beside a third waited for each other, a
@@ -684,6 +694,24 @@ public sealed partial class Workbook
         void Reads(Expr e) { named.UnionWith(Names(e)); asRows.UnionWith(NamedAsRows(e, false)); }
         for (var d = t.Decl; d != null && under.Add(d); d = d.SourceTable is { } s && _tables.TryGetValue(s, out var from) ? from.Decl : null)
         {
+            if (narrow && d != t.Decl)
+            {
+                // (Made already, or this one waits for it: its own `where` is not read again. What this table has it
+                // calculate, the rows of a pivot and the times of a pair, is named by being for it.)
+                below.Add(d);
+                foreach (var c in d.Cols) if (c.For == t.Name) named.Add(c.Name);
+                continue;
+            }
+            if (narrow)
+            {
+                named.UnionWith(d.PivotRows);
+                named.UnionWith(d.Sort.Select(s => s.Item1));
+                named.UnionWith(d.Keys);
+                named.UnionWith(d.PairBy);
+                foreach (var one in new[] { d.PivotCols, d.PairTime, d.PairTimeRead, d.PairLost, d.PairRunOf }) if (one != null) named.Add(one);
+                foreach (var j in d.Joins) foreach (var on in j.On) named.Add(on.Left);
+                foreach (var same in d.CompareSame) { named.Add(same.Left); if (same.Near != null) Reads(same.Near.Root); }
+            }
             if (d.Where != null) Reads(d.Where.Root);
             // (The tables whose times an `around` looks about: of a column, `終わらない.開始`, or by its name, a mark of rows.)
             if (d.Around is var (about, _)) { Reads(about.Root); asRows.UnionWith(Names(about.Root)); }
@@ -727,6 +755,19 @@ public sealed partial class Workbook
                     : _fits.Quietly(one) is { Decl: var fit } ? new[] { fit.Y, fit.X, fit.Where, fit.Weight }.OfType<Formula>().SelectMany(f => Names(f.Root)).Append(fit.Source) : [];
                 foreach (var name in reads) { named.Add(name); asRows.Add(name); through.Enqueue(name); }
             }
+            // (Of a table it is made from: what a column named reads, as it is read of the table's own columns above. A
+            // name alone in a condition is a subset as a column of true and false, not its rows.)
+            foreach (var d in below)
+                foreach (var c in d.Cols)
+                    if (named.Contains(c.Name) && followed.Add(c))
+                    {
+                        foreach (var f in (c.ByPart ?? []).Concat(c.Formula == null ? [] : [c.Formula]))
+                        {
+                            foreach (var name in Names(f.Root)) { named.Add(name); through.Enqueue(name); }
+                            asRows.UnionWith(NamedAsRows(f.Root, false));
+                        }
+                        if (c.TypeText is { } type && _tables.ContainsKey(type)) { named.Add(type); asRows.Add(type); through.Enqueue(type); }
+                    }
             foreach (var d in reached)
                 foreach (var c in d.Cols)
                     if (c.Formula != null && named.Contains(c.Name) && followed.Add(c))
@@ -827,12 +868,15 @@ public sealed partial class Workbook
 
         // Each once what it is made from is made, and the tables it reads while it is made (its `where`, a pivot's rows):
         // otherwise a table read before it is made is read as having no rows. When nothing more can be made so (each
-        // reads one that waits for it), the first that waits only for what it reads is made all the same, in the book's
-        // order: what it reads of one not made yet is an error that says so (SR215), not a value.
+        // reads one that waits for it), those are made that read nothing unmade by the columns they name (a column
+        // beside those, which another table is made by, is what waits: ReadWhileMade); and when none is so either, the
+        // first that waits only for what it reads is made all the same, in the book's order: what it reads of one not
+        // made yet is an error that says so (SR215), not a value.
         while (true)
         {
             bool progress = false;
-            foreach (var t in _everyTable.Where(t => !t.Built)) progress |= Make(t, waits: true);
+            foreach (var t in _everyTable.Where(t => !t.Built).ToList()) progress |= Make(t, waits: true);
+            if (!progress) foreach (var t in _everyTable.Where(t => !t.Built).ToList()) progress |= Make(t, waits: true, narrow: true);
             if (!progress && !_everyTable.Where(t => !t.Built).Any(t => Make(t, waits: false))) break;
         }
 

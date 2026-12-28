@@ -17252,3 +17252,59 @@ Soro-Lab `trials/r137_20261228`（`%APPDATA%\Steinberg`、Activation Manager・L
 
 **検査**: `FileNamesTests` 6 件（`?` のついた表に `where`; 2 つのフォルダの同じ名前が 2 つに数えられ、重ならない名前は名前だけ、`at` と同じ名前; SR330 と、言われた書き方の答え; 先に作られる表・`where` のある表・複数の元の表でも同じ名前; 別の表が同じ名前のファイルを読むようになった版・ファイルが後から書かれた版・消された版が、一から計算した本と同じ: 最後のものは事実の記録を外すと落ちることを確かめた）。
 
+### 11.525 138 回目の試用（r138、NVIDIA の nvtopps のログと SQLite）: 輪の無い SR215、残りについての文（2026-12-28）
+
+Lab の `trials/r138_20261228`。0.4.0（§11.524 まで）の MCP サーバーの最初の回。ログ 1 つ 2,530 行と SQLite の 4 表。断り 2 回、手引きの読み直し 0 回、5 つの問いは全部 Soro だけで答え、数は pwsh・sqlite3 の数え直しと全部一致。Soro が計算した値の誤りは無い。前の回の「見るもの」のうち、`find` の後ろに語のある形は 1 度で書かれた（`find(message, "nvdd.inf_amd64_{}\Display")`。ただし `\\` で 1 度空になった: 下の 3）。同じ名前のファイルは無い案件だった（SR330・`by file` は見えていない）。
+
+**1. 輪が無いのに SR215（直した）**
+
+```
+table nvtopps from "nvtopps.log"
+  col pkg = find(message, "nvdd.inf_amd64_{}\Display")
+  subset inits where message has "nvtopps initialize..."
+    subset lastPkgInits where time >= last(pkgs).earliest - 1min
+  subset pkgRows where pkg is not empty
+
+pivot pkgs from pkgRows
+```
+
+が「'pkgs' is read while the tables are made, before it is made: it reads, in turn, what reads it here」と断られた。読み手は `count(inits where …)` をページに書き、後で `mark` にした（回り道 1 回）。輪は無い: `pkgs` は `pkgRows` から、`pkgRows` は列 `pkg` だけから作る。
+
+訳: 表を作る順は `ReadWhileMade`（その表が、作られる間に読む表）で決める。表から作る表（subset・ピボット・対）は、元の表の**全部の列**が名指す表を待っていた（「`where`・`sort`・ピボットの行がどれを読むか」を列ごとに見ていなかった）。それで nvtopps から作る表は全部 `pkgs` を待ち（列 `lastPkgInits` が読むから）、`pkgs` は `pkgRows` を待つ: どれも作れない。そうなったとき「待つのをやめて、本の順で最初の 1 つを作る」ので、`inits` の次に `lastPkgInits` が作られ、まだ無い `pkgs` を読んだ。
+
+**直し**: 作る順に 1 段足した。(1) 全部の列で待つ（今までどおり）。(2) それで何も作れないとき、**自分が名指す列だけ**で待つ（`ReadWhileMade(t, narrow: true)`）: 自分の `where`・`sort`・`rows`・鍵・対の時刻と `by`・`join … on`・`same`、元の表が自分のために計算する列（`ColDecl.For`）、それらの列の式が名指す列、とたどり、その式が名指す表だけを待つ。元の表のほかの列は見ない。(3) それでも作れないとき、今までどおり本の順で 1 つ（本当の輪: SR215）。
+
+- (1) で進む本は、作る順も答えも前と同じ（(2) は (1) が止まったときだけ通る）。(2) の見立てが足りなくても、(3) に落ちるのと同じ結果になるだけで、前より悪くはならない。
+- 熱い道には触っていない（表を作る順を決める所だけ。本ごとに 1 度）。
+- 本当の輪（`subset pkgRows where pkg is not empty and time >= last(pkgs).earliest`）は今までどおり SR215。
+- 同じことは `col since = time - first(pkgs).earliest`（表の列がその表の subset のピボットを読む）にも効く。
+
+**2. ✓ の後ろの「ほかは…」（SR322 を広げた）**
+
+ページの文「1 日を 1 分より超えるのはこの {{ count(longQuiet) }} 回だけで {{ check count(longQuiet) = 2 }}、ほかは 1 日おきの Scanner の報告の間。」は ✓ つきで出た。check が支えるのは前半だけで、残りの 94 回のうち 28 回は 12〜23 時間の途切れだった（読み手が自分で数え直して見つけた）。Soro は何も言わなかった: SR322（「すべて」と言う文に主張が無い）は、文に check が 1 つでもあれば黙る。
+
+**直し**: 「残り」についての語（`ほかは`・`その他は`・`残りは`・`以外は`・`ほかの…は`、`the rest`・`the others`・`all others`・`everything else`）を SR322 に足した。
+
+- 言うのは、**その語より後ろに引用が 1 つも無い**ときだけ。後ろに引用があれば、残りは数えられているか（「ほかの時期は {{ count(a) - count(b) }} 行だけ」）、残りの 1 つが名指されている（「最古の残りは {{ 最初.at }}」）: 引用が支える。
+- 文に主張（check、`all(`・`none(`・`any(`・`only(` の引用）が無いとき: 「すべて」の語と同じに言う。
+- 文に主張があるとき: **最後の主張より後ろ**にこの語があれば言う（「the sentence says `ほかは` after its claim, and the claim is of what stands before it …」と、`{{ check all(TABLE where not …, CONDITION) }}` の書き方）。語の後ろにもう 1 つ主張があれば黙る（引用があるので）。
+- 主張の後ろの「すべて」「どれも」は言わない: 主張が支えたことの言い直しであることが多い（「…行すべてが朝 ✓、すべて 10 時台」）。「残り」は、前の主張が数えなかった行のことなので、前の主張では支えられない。
+- 情報（info）のまま。本は書かれる。
+
+「主張の後ろに続く解釈」（「✓：サービスが止まらず動き続けていた期間で、途切れではない」）一般は言わない: 文の意味は読まない（§11.426）。語で見分けられる「残り」だけ。
+
+**Lab の本 167 冊を直す前後の版で比べた**（`tools/Compare-Checks.ps1`）: 163 冊は同じ、1 冊は数だけ違う（書かれ続けるログ）、3 冊に SR322 が新しく出た。SR215 の直しで答えが変わった本は無い。3 冊のうち r138 は当たり。残りの 2 冊（r112「最古の残りは {{ … }}」、r132「ほかの時期は {{ … }} 行だけ」）は外れだった: どちらも語の後ろの引用が支えている。それで上の「後ろに引用が無いときだけ」を足し、足した後は 3 冊のうち r138 だけに出る。
+
+**3. 手引き**
+
+`tasks:logs`（最初の部）に 1 句: `find` の文の中の `\` は 1 つ書く（「a `\` is written once」）。2 部（`tasks:logs2`）には前からあったが、読み手は 1 部だけを読んで `"…_{}\\"` と書き、SR267 の文（「none of them `\\` after it」）で直した。上限 15,000 字のため 2 句を縮めた（「the few a reader is to look at」→「the few to look at」、「how many versions there are」→「how many versions」）。
+
+subset が同じ表のピボットを読めないこと（feedback の 4 の 2 つ目）は、手引きに書かず 1 で直した。
+
+**直していないこと**
+
+- SR267 は「`\\` が後ろに無い」と言い、読み手は 1 度で直した。文は変えていない。
+- 読み手が挙げた「疑って確かめた」こと（Fatal の直前の `FAIL` が毎回出るか、db3 の時計）は、問いで確かめられている。
+
+**検査**: `OneHundredThirtyEighthTimeTests`（subset の下の subset が別の subset のピボットを読む・表の subset と列が読む: この 2 件は直す前の版で落ちることを見た; 本当の輪は SR215; 行を足し引きした版・輪のある版を行き来して、一から計算した本と同じ; 「残り」の文 9 通り）。
+
