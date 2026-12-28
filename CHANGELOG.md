@@ -13,6 +13,14 @@ to the GitHub Release as it is.
   of the two; of the rest nothing was held to the data. `the rest`, `the others`, `everything else`, `ほかは`, `残りは`,
   `以外は` after the last claim of a sentence, with nothing quoted after them, are told, with the claim to write
   (`{{ check all(TABLE where not …, CONDITION) }}`); in a sentence with no claim they are told as "every" is.
+- `[books]` `[mcp]` **A number looked for that finds no row, and stands within longer ones, is told (SR331).**
+  `message has "exit code -1073"`, meant for the codes that begin so, found no row and said nothing: `has` finds a
+  number at an end of what it looks for as a number of its own (`429` is not in `14290ms`), and `-1073` is not
+  `-1073741819`. Where such a text finds no row of its table and rows write it within a longer number or name, a book
+  says so at the line, and an answer before itself: how many rows, the first of them and what it writes, and what to
+  write: `match(message, "exit code -1073") is not empty` for the digits wherever they stand,
+  `find(message, "exit code {:int}")` for the number read whole. Nothing is said where the number is found on its own,
+  nor where no row writes it.
 - `[books]` **What is refused says what to write, in two more places.** `same file` asked by a row of a pair that has
   no `by` ("unknown name 'file'") says that `file` is a column of the rows the pair is made of, and the line that makes
   it the pair's, `by file`. `days(b - a)`, `hours(…)`, `datediff(…)` say how many days a length of time is:

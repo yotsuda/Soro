@@ -362,7 +362,7 @@ public static partial class TextReport
         // read "finds no row", what reads it is empty, a claim of a page does not hold: fifteen lines of them at each
         // edit of a book that was right, to be told from a mistake by guessing. Soro-Lab r62, DESIGN.md §11.296.)
         string ofPart = wb.Sampled.Count == 0 ? "" : "The findings below are of part of the files (" + string.Join("; ", wb.Sampled.Select(s => s.Split(" (")[0])) + "): one that says no row is found, a value is empty or a claim does not hold "
-            + "(SR254, SR301, SR257, SR264), and what they count (SR227: secrets in so many rows), may be so of those files alone. Those of all the files: soro_readBook, or any question (soro_query); once one has read them all, later edits are checked on them all.\n";
+            + "(SR254, SR301, SR257, SR264, SR331), and what they count (SR227: secrets in so many rows), may be so of those files alone. Those of all the files: soro_readBook, or any question (soro_query); once one has read them all, later edits are checked on them all.\n";
         if (known != null)
         {
             // (An edit of three lines gave every finding of the book again: what the edit did was to be found among them.)

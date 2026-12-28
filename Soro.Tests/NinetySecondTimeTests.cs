@@ -100,7 +100,8 @@ public class NinetySecondTimeTests
         Assert.Equal(" Handed to VS Code to open (`code` ended without an error): do not open it yourself.",
             Soro.Mcp.BookTools.Open(book, Command("fine", "exit /b 0")));
         var failed = Soro.Mcp.BookTools.Open(book, Command("failed", "echo no window here 1>&2\nexit /b 3".Replace("\n", OperatingSystem.IsWindows() ? "\r\n" : "\n")));
-        Assert.StartsWith(" VS Code did not open it (`code` ended with 3: no window here): to open it, `code \"", failed);
+        // (Said whole where it fails: it has failed twice in a run of all the tests, and what was said was cut at forty letters.)
+        Assert.True(failed!.StartsWith(" VS Code did not open it (`code` ended with 3: no window here): to open it, `code \"", StringComparison.Ordinal), failed);
         Assert.Contains("b.soro", failed);
         Assert.StartsWith(" VS Code did not open it (`code`", Soro.Mcp.BookTools.Open(book, Path.Combine(dir, "no-such-command")));
         Assert.Null(Soro.Mcp.BookTools.Open(book, null));

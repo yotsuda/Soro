@@ -17418,3 +17418,45 @@ table all from uipath_studio, execution, …
 
 **検査**: `OneHundredFortyFirstTimeTests` 6 件（subset を列の前に書いた本が、後ろに書いた本と同じ答え; 列の行を挟んだ subset も `others` の横; subset のすぐ下の `col`・`of`、subset の下の subset の横の `col`、subset の下の列の下の `of` は前と同じ文で断る。うち 3 件は直す前の版で落ちることを見た）。実物（CLI の `soro check --brief`）: r141 の本を、読み手が最初に書いた順（subset が `zone` のすぐ下）に戻したものが、通った本と同じ答え。
 
+### 11.529 142 回目の試用（r142、Steam のログ）: 見つからない数が長い数の中に書かれているとき、所見 SR331 が言う（2026-12-28）
+
+Lab の `trials/r142_20261228`。`C:\Program Files (x86)\Steam\logs`（44 万行、Steam が動いていて書き続けている）。断り 3 回はどれも返った文だけで直り、数は pwsh の数え直しと一致（合わせようのない書かれ続ける数を除く）。**黙って違う答えが 1 つ**（下の 1）。前の回の「見るもの」: §11.527 の「Open in a program now」は働いた（`soro_inspectFile` が steam を挙げ、ページは「stats_log はいまも書かれているので、この数は読むたびに増える」と書いた）。§11.528 の「subset を列より前に」は、この本では出ていない（subset は列の後ろ）。
+
+**1. `message has "exit code -1073"` が黙って 0 件（所見を足した。決まりは変えない）**
+
+`marked subset gameCrash where source = "gameprocess_log" and message has "exit code -1073"` が 0 行、ページの `{{ count(gameCrash) }}` は 0。本にも問いにも何も言われなかった。読み手は、別の問いで見ていた 6 行（`exit code -1073741819` ほか）と合わないので気づいた。check の中（`none(…)`）なら ✓ になっていた。
+
+- 訳は §11.280 の決まり 3: `has` は、探す文字の端の数字を「それだけの数」として探す。`-1073` は `-1073741819` の頭であって、その数ではない。Soro は手引き（`write:logs` 3.6）どおりに動いている。
+- **決まりは変えない**。`has "exit code 1"` が `exit code 1073807364` に当たらないのは、この決まりの目当てそのもの（実物でも 18 行と 6 行が別）。探す文字だけからは「頭を探している」と「その数を探している」を見分けられず、桁数で分けると黙って違う意味になる。`starts` を字のままに戻した §11.299 は、探す場所を自分で言う語だから: `has` には当たらない。
+- **同じ踏み方の 2 回目**（r65 の `starts "-1073"`、この回の `has`。同じ Steam のログ）。NTSTATUS の `-1073…` は「頭で種類を言う」数で、ログを読む人はそう探す。黙って 0 を返すのは「信頼できる数字」に反する: 言う。
+- **SR331（警告）**: `COLUMN has "…"` の探す文字の端が数で（頭が数字、または `EndsInNumber`）、**その表のどの行にも見つからず、字のままなら書いてある行がある**とき。文は「`message has "exit code -1073"` finds no row of 'all': a number looked for is found as a number of its own, and the 6 rows that write this text write it within a longer number or name (the first at gameprocess_log.txt:677: `exit code -1073740771`). The digits wherever they stand: `match(message, "exit code -1073") is not empty`; the number read whole, to hold against another: `find(message, "exit code {:int}")`」。
+  - 見つかる行が 1 つでもあれば言わない（その数はそれだけで書かれていて、長いほうは別の数: 決まりが働いている）。どの行にも書かれていなければ言わない（探すものが無い）。データだけで決まる。
+  - 「表のどの行にも」は、その `has` 1 つについて言う（横の `and source = …` によらない）: 文が短く、同じ探し文字を本の何か所に書いても答えは 1 つ。
+  - 勧める書き方は 2 つ。頭を探すなら `match`（数字がどこにあっても）、数として比べるなら `find` で読む。`find` は、探す文字の数の前に、どの数かを言う字が 2 字以上あるときだけ（`429ms` には言わない）。
+  - 言う場所は SR324 と同じ: subset・列（条件である式）・表の `where`・`mark where`・check・値・ページの `{{ }}`、問いは答えの前の括弧。同じ文は本に 1 度。`has any (…)` の 1 つ、`not has` にも。
+- **作り**: `Workbook.NumberGoesOn.cs`（`SayNumbersGoOn`・`NumbersGoOnBy`・`NumberGoesOn`）。SR324（`Workbook.NumberAsText.cs`）と同じ形: 条件を読んで `has` を拾い、(表, 列, 探す文字) ごとの単位 `Made(LeafKey("number goes on", …))` の中で `count(T where C has "…")` を尋ね、0 のときだけ字のままの数え（`match(C, "(?i)…") is not empty`）と最初の行を尋ねる。単位なので、次の版は読んだものが変わらなければ数え直さない。熱い道（`HasText`）には触っていない。
+  - 評価の中で「当たりそこね」を数える形は採らなかった（前の版のセルを使い回すと数が欠ける。所見は今の状態から後で数える）。
+  - 払うもの: 端が数の `has` 1 つにつき、本を最初に計算するときその列を 1 度数える（その列の `where` 1 つと同じ）。**速さは測っていない**（実物の 44 万行の本の計算は、前後とも 31〜34 秒でぶれの中。Steam が動いていて静かな窓ではない）。
+- 一部のファイルだけで確かめた本の注（「no row is found … may be so of those files alone」）の番号に SR331 を足した（`TextReport`）。
+- **書いていて見つけたこと**: 所見の勧めを `match(…) != empty` と書いたら、実物が「whether a cell holds nothing is asked with `is`」と断った。`is not empty` に直した。断りが言う書き方を実物で書いて試す（§11.463）の、もう 1 つの例。§11.280 の本文の `match(内容, "429") != empty` は当時の記録のまま（手引きは `match(内容, "429")` とだけ書いている）。
+
+**2. 手引きの例 `any(game where message has "exit code -1" at this.ended)`（`write:logs` 3.9。直していない）**
+
+読み手の指摘: 3.6 の決まりで読むと `-1` は `-1073741819` に一致しない。そのとおりで、例は「終了コードが −1 の行」を言っている（実物で 165 行: `exit code -1` はそれだけで書かれる数。負の数全部は `find(message, "exit code {:int}") < 0` の 171 行）。例は字のとおりに働く。「負の終了コード」と読まれうるが、そう読んで書いた本には、−1 の行が無ければ SR331 が言い、あれば −1 の行を数える（決まりどおり）。例は変えない。
+
+**3. 断り 3 回（文だけで直った。直していない）**
+
+- `col pid = find(message, "PID {:int}")` → SR204「'all' already has a column 'pid'」。1 度で直った（`gpid`）。
+- `pair outages from disconnected` に `col back = first(loggedOn after this same file)` だけ → SR110 が `start`・`end` を言った。1 度で直った。
+- `outages where lost during A to B` → SR303 が `lost >= A and lost <= B` を言った。読み手は書き直さず `sort attempts desc` で目当ての行を見つけた。
+
+**直していないこと（集めるだけ）**
+
+- `has "hang"` が `change` に当たった（語の途中）。上位が全部「変更」の行になり、すぐ気づいて外した。語として探すのは `has word`（`write` 4）。数と違い、字の探し文字は途中にも当たるのが `has`: 変えない。次に黙って答えに入ったら考える。
+- 再接続の試みが、行の順では 19 回、Soro は 20 回。20 回目は開始の行の 1 行上の同じ秒。`during` は時刻で比べ、両端の秒の行を含む（`write:logs` 3.11 のとおり）。読み手も「数え方の違い」と書いている。
+- 読み手は `tasks:logs` だけで書き始め、0 件の後も `write:logs` を読み直さなかった（読み直したのは feedback を書くとき）。断りと所見の文だけで直る形が先、という今の方針のまま: この回の 0 件は、文が無かったから直らなかった（SR331 で文ができた）。
+- `\b3861430\b` と `[AppID 3861430]` の数え方の 2 行の差は pwsh の側の話（Soro の 60,507 は後者と差が合う）。
+- 書かれ続けるログの数は読むたびに違う。ページがそう言っている。
+
+**検査**: `OneHundredFortySecondTimeTests` 3 件（本の所見の全文と、勧める 2 つの書き方がそのまま通ること、同じ文は 1 度、次の版でも 1 度; 問いの答えの前、`not has`・`has any`・頭が数の探し文字・1 行だけ; 見つかる数・どこにも無い数・端が数でない文字・数の全体には言わない）。実物（`soro-dev`、r142 の本の `gameCrash` を読み手が最初に書いた条件に戻した写し）: 本は 104 行目に SR331、問いは答えの前に同じ文、6 行・`gameprocess_log.txt:677` は feedback の 6 行と合う。
+

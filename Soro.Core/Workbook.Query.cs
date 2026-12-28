@@ -163,6 +163,8 @@ public sealed partial class Workbook
         foreach (var taken in EmptiesTakenBy(q)) answer = $"({taken})\n{answer}";
         // (A number a column is, held as a text that not every row writes it as. SR324, DESIGN.md §11.429.)
         foreach (var asText in NumbersAsTextBy(q)) answer = $"({asText})\n{answer}";
+        // (A number looked for that finds no row, and is written within longer ones. SR331, DESIGN.md §11.529.)
+        foreach (var goesOn in NumbersGoOnBy(q)) answer = $"({goesOn})\n{answer}";
         // (A value a column is held against that is in none of its cells: an answer of none is of it. DESIGN.md §11.416.)
         foreach (var nowhere in HeldNowhereBy(q)) answer = $"({nowhere})\n{answer}";
         // (A `by` asked with an empty key: SR314, DESIGN.md §11.397.)
