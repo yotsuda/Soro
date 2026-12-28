@@ -111,6 +111,9 @@ to the GitHub Release as it is.
 - `[mcp]` `[cli]` Who holds the files of a folder open is asked by the thread that answers, and by threads of its own
   beside it: on a machine at work, where none given to the pool began within the three seconds, nothing was asked,
   and a folder of two files, one of them held, was said to have none held.
+- `[books]` A chart of `y *` whose table has no column of numbers because its columns are in error says nothing of
+  its own. `col amount = qty * price + qty` was SR302 at its line and, at the chart of a pivot of its sums, "SR233
+  'monthly' has no column of numbers for `y *` to draw" as well: what the first leaves, and gone with it.
 
 ## 0.4.0
 

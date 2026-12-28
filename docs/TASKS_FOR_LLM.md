@@ -88,12 +88,12 @@ page findings
 
 table logs from "*.log"
   format "{time:datetime} [{level:level}] {message}"
-  col file = file()
   subset succeeded where message has "connected"
   subset warnOrMore where level >= "Warn"
     marked subset connectFailed where message has "connect timed out"
     subset denied where message has "access denied"
     others unsorted
+  col file = file()
 
 pair episodes from connectFailed
   run began to ended gap 10min

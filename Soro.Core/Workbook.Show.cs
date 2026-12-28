@@ -327,7 +327,10 @@ public sealed partial class Workbook
             : t.Columns.Where(c => c != by && c != x && !t.Keys.Contains(c) && Enumerable.Range(0, t.RowCount).Select(r => GetCell(t, r, c)).FirstOrDefault(v => v is not EmptyValue) is NumberValue).Cast<Column?>().ToList();
         if (values.Count == 0)
         {
-            Error("SR233", $"'{t.Name}' has no column of numbers for `y *` to draw", d.At, t.Name);
+            // (None, for those it has are in error: said at their lines, and this is what they leave. `col amount = qty *
+            // price + qty` was SR302 and, at the chart of a pivot of its sums, this too. DESIGN.md §11.534.)
+            if (!t.Columns.Any(c => c != by && c != x && !t.Keys.Contains(c) && Enumerable.Range(0, t.RowCount).Any(r => GetCell(t, r, c) is ErrorValue)))
+                Error("SR233", $"'{t.Name}' has no column of numbers for `y *` to draw", d.At, t.Name);
             return null;
         }
         if (values.Contains(null) || (d.By != null && by == null) || (d.X != null && x == null)) return null;

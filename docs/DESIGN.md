@@ -17629,3 +17629,50 @@ feedback と notes を、今の版の実物（`soro-dev`、読み手の本の写
 
 **検査**: `OneHundredFortySixthTimeTests` 29 件（対の時刻 3、小節の番号 6、`old` の字 1、mask 19: 問いの形 7 つで値が出ない、隠さないものとピボット、名前と値の判定 10、inspect と `DB_PASSWORD=`）。mask と対と小節と `old` の検査は、直す前の振る舞いを実物で見てから書いた（直す前の版で検査が落ちることは、新しい名前を使うものは見ていない）。実物（`soro-dev`）: 読み手の本の写しから `time timestamp` を外し `4.1`・`4.2` に戻して、SR110・SR268 なし・主張 4 つとも成り立つ。全角の `１` の `old` に行と字。`password`・`api_key`・`sessionId` の列の小さな JSON・CSV の本で、表・問い・`at`・inspect のどれにも値が出ない。
 
+### 11.534 147 回目の試用（r147、Steinberg のログ）: Soro の側の訳は無い。subset の下の `col` は 2 回目。列の誤りが残した図の SR233 を言わない（2026-12-29）
+
+Lab の `trials/r147_20261229-steinberg`。`%APPDATA%\Steinberg`（73 ファイル・11,726 行。r137 と同じフォルダ）。断られたのは 1 回で、返った文だけで直り、手引きの読み直しは 0 回。7 つの答えは pwsh で行を直に数えたものと全部一致。黙って違う答えは無い、Soro で答えられなかった問いも無い。注は SR268・SR322 で、どちらも文で直った。
+
+読み手の本の写しを今の版（`soro-dev`）で計算した: 主張 8 つとも成り立ち、所見なし、数は feedback と同じ。
+
+**前の回までの「見るもの」**
+
+- 読んだファイルの数: 読み手は `countDistinct(all.file)` と書き、73（同じ名前の `vstscannermaster.log` が 2 つのフォルダにある。r137 では 72 だった: §11.524 の `file()` が働いている）。
+- `find` の終わりの `{:text}`（§11.523）: `find(message, "|Exp: Tuesday Tue {:text}")` が 1 度で書かれ、行の終わりまで取った。
+- `mask secrets` の本（§11.533）: `‹secret›` になったセルは無い（`senderID ipc://…` の 16 進も GrantID も秘密の形でない）。読み手が困った記録は無い。
+- 小節の番号: 読み手は `### 4.1 …` と書いた（§11.519 から通る形）。
+
+**1. subset の下に字下げした `col`（2 回目。文法は変えていない）**
+
+```
+  subset proPackage where message starts "Consumed|Package: Cubase Pro 16"
+    col proExp = find(message, "|Exp: Tuesday Tue {:text}")
+```
+
+が「SR110 further in than the subset 'proPackage' stand the subsets of its rows …: `col` is of the table, as far in as 'proPackage'」。読み手は `col` を表の直下に出して 1 度で通った。**r137 の読み手も、同じフォルダで同じ列を同じ所に書いて同じ文で直している**（§11.523 の「直さなかったもの」）。r141（§11.528）のものは別で、パーサーの読み違いだった。2 回とも読み手の意図は「その行の列」で、順番の取り違えではない。
+
+考えた形は 2 つで、どちらも入れていない:
+
+- **A: subset の行だけが持つ列**（`proPackage.proExp` は読め、`all.proExp` は無い）。subset はタブを作らない（§11.349）ので、この列はプレビューのどこにも出ない: 人が見られる数字を作る、という向きに合わない。subset は表の見せない真偽の列でもあるので、その下の subset の条件はこの列を読めない（元の表に無い）。
+- **B: 表の列で、subset の行でだけ値を持つ**（`if(proPackage, …, empty)` の糖衣）。プレビューに出て、下の subset も読める。ただし、字下げだけで列がほかの行で空になる: 表の列のつもりで深く書いた本は、断られずに `count(all where code = …)` が減る。今は断る。
+- どちらを取っても、いま 1 度で直っている断り 1 回が無くなるだけで、答えは変わらない。
+
+**3 回目に、別のフォルダの読み手が同じ所に書いたら、B を利用者に見せて決める**（黙って空になる行ができるので、こちらだけでは決めない）。
+
+- 手引き: 読み手の望みは「`col` は表の直下、と `tasks:logs` に」。`tasks:logs` は上限の 2 字手前なので字は足さず、**見本の本の `col file = file()` を subset の並びの後ろへ動かした**（字数は同じ）。読み手の本はこの見本の形を写している（`col file = file()`、入れ子の subset、`others unsorted`）: subset の後ろに、同じ深さで列が書かれているのが見える。効くかは次の回で見る。
+
+**2. 見ただけのもの（直していない）**
+
+- 読み手は期限を文字（`Dec 29 14:22:21 2026`）のまま持ち、「この記録の最後から 1 日もない」を手で書いた。Soro は読める: `find(message, "|Exp: Tuesday {:datetime ddd MMM d HH:mm:ss yyyy}")` が 2026-12-29 14:22:21、`- last(all).time` が 14:31:19（§11.148 の、枠の中に書き方を言う形。実物で見た）。`{:datetime}` だけでは空で、`datetime(proExp)` は SR303 が書き方を言う。読み手は試していない（断りも所見も出ていない）ので、何も足していない。
+- `proExp` は、数行のセルの最初の `|Exp:`（`SpectraLayers One Features` の行）を取っている。`Cubase Pro 16` の行のものではないが、同じセルの 7 行とも同じ値で、答えは合っている。読み手の `find` の書き方。
+- ファイルは `[warning]`、本は `Warn`（feedback の注）: `{level:level}` の型が読む名前で、決まりどおり。
+
+**3. 列の誤りが残した図の SR233（前からの宿題。直した）**
+
+0.4.0 の動画の終わりの場面（HANDOFF の 2026-12-28 の項）: `col amount = qty * price + qty` に SR302 が出るとき、その和のピボットの図 `y *` にも「SR233 'monthly' has no column of numbers for `y *` to draw」が出た。ピボットの数の列が無いのは、セルが全部誤りだから: 1 つ目の誤りが残したもので、列を直せば消える。
+
+- `Workbook.Draw`（`Workbook.Show.cs`）: `y *` が数の列を 1 つも見つけないとき、図が描きうる列（`by`・`x`・鍵でない列）に誤りのセルがあれば、SR233 を言わない（図は描かない: 今までどおり）。誤りのセルが無く数の列も無い表には、今までどおり言う。
+- `y 列, …` と名指した図は変えていない（名指した列が数でないときの文は別の所で、この連鎖では出ていない）。
+
+**検査**: `ChartAfterErrorsTests` 2 件（誤りの列の和のピボットの図は SR302 だけ・SR233 なし・図なし; 列が正しければ描かれ、数の列も誤りも無いピボットには SR233。1 件目は直す前の版で落ちることを見た）。r147 の検査は足していない（subset の下の `col` の断りは `OneHundredFortyFirstTimeTests` が見ている）。
+
