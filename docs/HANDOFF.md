@@ -12,7 +12,7 @@
    ほしい。実装のコストはコストとして計上しないで」）。選択肢を比べるのは、使う側にとっての良し悪しと、動かすときの重さ（速さ、
    メモリ）。見送ってよいのは、書き方が 2 通りになる、黙って違う意味になりうる、誤って出すぎる、のような理由だけ。
    **既存の本の答えが変わることは、見送る理由にも、聞く理由にもしない**（2026-12-27 利用者:「既存の本の答えが変わることは
-   気にしてはいけない。あるべき形になるようにして」）。あるべき形に直し、CHANGELOG の「答えが変わる本」に書く。「まず安い形を入れて様子を見る」を、手間を理由に勧めない。
+   気にしてはいけない。あるべき形になるようにして」）。あるべき形に直し、CHANGELOG のいちばん上の節の「Answers that change, where nothing is said」に書く（2026-12-28 に節を見出しで分けた）。「まず安い形を入れて様子を見る」を、手間を理由に勧めない。
    **向きを決めてからと置いた機能でも、背負う借金（性能の劣化、保守の難しさ）が無く、払うのが実装のコストだけなら実装する**
    （2026-12-15 利用者）。先に借金になる所（`GetCell` などの熱い道、増分の計算の使い回し、`NumberValue` のような芯の型）を
    調べ、避ける形を選んでから作る（例: §11.201・§11.202）。避けられないときだけ、その中身を添えて聞く。
@@ -2117,6 +2117,14 @@
   - **確かめていないこと**: ランダム編集の本には同じ名前のファイルが無い（重なりの増分は `FileNamesTests` だけが見る）。`use` で取り込んだ本の表・zip の中・シートの同じ名前。Excel への書き出し（`file()` は値で書くはず: 見ていない）。e2e・`npm run unit`・`Check-Xlsx`（触っていない）。SR330 の文を AI が 1 度で直せるか（試用で）。MCP サーバーを作り直して入れ直すまで、AI には前の版。
   - **手引き**: `write` の「Which file a row is of」に 1 句（上限の検査は通った）。`tasks:logs` の手順 2 は `countDistinct(all.path())` のまま（どちらでも正しい。`tasks:logs` は上限の 3 字手前のまま）。
   - **次の仕事**: 1. 利用者が push した後の CI を見る（未 push は `02245938` から。`Soro.Bench 2000` の手順、§11.517 の検査が Linux・macOS で通るか。この回の `FileNamesTests` は、パスの大文字小文字を区別する Linux でも通るはずだが見ていない）。2. MCP サーバーを入れ直してから r138 を受ける（見るもの: `find` の `{:text}` と後ろに語のある `{_}` が 1 度で書かれるか。同じ名前のファイルがある案件で `by file`・`same file` が分かれるか、SR330 が出たら 1 度で直るか）。ログでない回（計測・見積もり）なら、6 つ前の項の「出てこない」ものが見える。3. 静かな窓での速さ（この回の分は測った: 上。残りは、前の項の書式の式、`top` のピボットを行ごとに尋ねる式、SR227 と切れたセル）。4. VSIX を実物で見てもらう。5. 6 つ前の項の「確かめていないこと」の 1 つ目（エディタの見張り）。
+
+- **2026-12-28、次のセッション: CHANGELOG の整理と、0.4.0 を出せるかの確認**。利用者:「changelog が相当大きくなった。整理して。未リリースの機能を入れたり除外したりしていれば、その説明はすべて除去して。リリース可能な状態か確認して」。製品のコードは変えていない。
+  - **CHANGELOG**: `## 0.4.0` の節を書き直した（2,020 行・約 21 万字 → 375 行・約 3.3 万字。ファイルは 2,591 行 → 945 行）。0.3.0 から見た差だけを言う: 0.3.0 の後に入れて消したもの・形を変えたもの（行の印 `mark NAME = TABLE where …`、SR263・SR285、`end next`、集計の中の `T show … by`、図の下の `title` の行、`write:all` など）と、未リリースの機能の中の直し、試用の回・DESIGN の節の番号は書いていない（経緯は DESIGN とこの文書と git の履歴にある）。**節の中は見出しで分けた**: 「Written another way」（前の書き方は断られる）、「Answers that change, where nothing is said」（黙って答えが変わる）、読むもの、時の行、条件と群、ページと所見、道具と MCP、VS Code、書き出し、速さ、Fixed、Releases。**§0 の 4 の「答えが変わる本」は「Answers that change, where nothing is said」に、書き方が変わるものは「Written another way」に 1 項ずつ足す**。項は 0.3.0 との差で書く（未リリースの機能の直しは、その機能の項を今の形に直すだけ）。
+  - **整理の前は、タグを打っても Release が落ちた見込み**: リリースノートは CHANGELOG のいちばん上の節そのままで（`release.yml` の `body_path`）、GitHub の Release の本文は 125,000 字まで。前の節は約 21 万字だった（落ちるところは実物では見ていない: 上限からの見立て）。**節は 12 万字より十分小さく保つ**。
+  - **確かめたこと（`a43b88b3` のコード + CHANGELOG の書き直し）**: 全テストは Release 3,566 件・Debug 3,566 件が通った。`dotnet restore --locked-mode` は通った。拡張は `npm run typecheck`・`npm run unit`（25 件）・`npm run build` が通り、e2e（`tools/Test-Extension.ps1 -TimeoutSeconds 300 -Build`）は ALL PASSED。`soro check "samples/**/*.soro"` は 25 冊とも読めた（`bench`・`reconcile` の 2 冊は、見本がわざと成り立たせていない check で 1）。`tools/Check-Xlsx.ps1` は見本の全部が Excel と一致（exit 0。trends は 13,976 個）。`dotnet run -c Release --project Soro.Bench 2000`（CI の手順）は通った。VSIX は `tools/Package-And-Install.ps1 -NoInstall` で作れた（13 MB、`editors/vscode/soro.vsix`。入れるのは利用者）。THIRD-PARTY-NOTICES には参照する NuGet（LiteDB・Microsoft.Data.Sqlite・SQLitePCLRaw・Markdig・SkiaSharp ほか）が全部ある。README・拡張の README・FEATURES・SUPPORT_LOGS に前の書き方（`= empty`、` ```md `、`weekend sat` など）は残っていない。
+  - **出す前に残ること（利用者）**: 1. **push して CI を見る**（未 push は `02245938` からの 14 とこの回のコミット。Linux・macOS・.NET 11 は CI だけが見る: §11.517 の検査、`FileNamesTests`、`Soro.Bench 2000` の手順）。CI が緑なら `git tag v0.4.0`・`git push origin main v0.4.0`。2. `VSCE_PAT` の期限は確かめていない（Release は添付までは通り、公開だけ落ちる）。3. VSIX を実物の VS Code で見ることは、まだ（0.4.0 で足したプレビューの多く — 信頼の帯、数から行へ、選択の同期、変わった数の印 — は試験台と e2e だけ）。出してから見るか、出す前に見るかは利用者が決める。
+  - **出した後に見ること**: Release の 14 個と `SHA256SUMS`・SBOM・来歴の証明（`docs/RELEASE.md` の「毎回」の 5）、Marketplace の 8 つ、成果物に `Markdig.dll`・SkiaSharp のネイティブ・SQLite のネイティブ（`e_sqlite3`）・`LiteDB.dll` が入っていること（SQLite と LiteDB は 0.4.0 で初めて配布に入る。手元の win32-x64 の VSIX には `e_sqlite3.dll`・`LiteDB.dll`・`Markdig.dll`・`libSkiaSharp.dll`・`soro.exe` があり `libSkiaSharp.pdb` は無い: ほかの 7 つのプラットフォームは Release の成果物で見る）。MCP サーバーを入れ直してから r138。
+  - **次の仕事**: 上の 1 の CI。その後は前の項の 2〜5。
 
 
 
