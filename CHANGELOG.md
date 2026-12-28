@@ -33,6 +33,11 @@ to the GitHub Release as it is.
   they hold; of one file, who holds it. A log its program still holds is not finished: its time (`modified` of
   `each file`) and its last line are the latest so far, not when the program ended. Nothing is opened to find out, and
   nothing is said where none is held.
+- `[mcp]` `[cli]` **A list of several rows gives the cells of several lines whole.** `sections show time, hits =
+  matchAll(message, "^!!!.*")` showed the first line of each cell and "(+8 lines)"; the lines were given whole of one
+  row alone. Where the cells cut so hold forty lines or fewer in all, each is given under the list, by where its row
+  is written (`hits, whole, at setupapi.offline.log:45:`); of more, the answer says once how they are had (`top 3`,
+  `top 1`).
 
 ### Fixed
 
@@ -55,6 +60,25 @@ to the GitHub Release as it is.
   **An answer that changes**: a pattern that found such a file read none of the files its folder lists after it, with
   nothing said; they are read now, and the one that is not is said. And `soro_inspectFile`, where it names the files
   of a folder that could not be opened, says the table that counts them.
+- `[mcp]` `[cli]` **The answer about a folder under C:\Windows came after minutes.** Who holds its files open (above)
+  was asked of every file, and Windows takes a tenth of a second for each file under its own folder, held or not:
+  `C:\Windows\INF`, 1,595 files, took 159 seconds, 155 of them that question. It is asked for three seconds, of the
+  files last written first and by several at once, and where that does not reach them all the answer says of how many
+  it was asked ("asked of the 151 files last written, and none of them is held … the other 1,444 were not asked of").
+  The same folder is answered in 16 seconds.
+- `[mcp]` `[cli]` **The table a folder's answer gives to count the files it did not read counts those files.** "Not read
+  (521): .pnf ×513, .dat ×8" was followed by `table unread from "*.pnf", "**/*.dat"`, which counts 525: four texts of
+  the folder end in `.dat` too. The patterns find the files not read and no other: by an ending where every file of
+  it is one of them, else by their names, else each by its path; and where no pattern finds some of them alone, the
+  answer says how many of them the table finds.
+- `[mcp]` `[cli]` **Logs of sections that begin and end alike are one kind to a pattern, as to their folder.**
+  `setupapi.*.log`, nine logs one table reads, were "3 kinds, each a table of its own", told apart by whether the
+  first lines of each held a line that begins with `!!!` or with `!`; and the book of their folder had the column
+  that counts the `!!!` and not the one that counts the `!` (`col weakMarks`, `level … Warn`). The start of the file
+  that says the most is said of all.
+- `[mcp]` Where VS Code did not open a book that was written, what `code` said of why is said ("`code` ended with 3:
+  no window here") also where a program `code` started still holds what it writes its errors to: it was left out
+  then ("`code` ended with 3"), the errors being read to an end that had not come a second after `code` ended.
 
 ## 0.4.0
 

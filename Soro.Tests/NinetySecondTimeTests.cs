@@ -103,6 +103,13 @@ public class NinetySecondTimeTests
         // (Said whole where it fails: it has failed twice in a run of all the tests, and what was said was cut at forty letters.)
         Assert.True(failed!.StartsWith(" VS Code did not open it (`code` ended with 3: no window here): to open it, `code \"", StringComparison.Ordinal), failed);
         Assert.Contains("b.soro", failed);
+        // (And where a program it started still holds what it writes its errors to, as VS Code may: what it had said by
+        // its end is said. Read to the end of that, it was said a second after `code` ended as nothing, and so it was
+        // where the run of all the tests kept every thread busy. DESIGN.md §11.531.)
+        var held = Soro.Mcp.BookTools.Open(book, Command("held", OperatingSystem.IsWindows()
+            ? "echo no window here 1>&2\r\nstart /b ping -n 9 127.0.0.1 >nul\r\nexit /b 3"
+            : "echo no window here 1>&2\n(sleep 8 &)\nexit /b 3"));
+        Assert.True(held!.StartsWith(" VS Code did not open it (`code` ended with 3: no window here): to open it, `code \"", StringComparison.Ordinal), held);
         Assert.StartsWith(" VS Code did not open it (`code`", Soro.Mcp.BookTools.Open(book, Path.Combine(dir, "no-such-command")));
         Assert.Null(Soro.Mcp.BookTools.Open(book, null));
     }

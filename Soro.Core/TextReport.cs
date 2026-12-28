@@ -405,6 +405,7 @@ public static partial class TextReport
 
     /// <summary>Some rows of a table as aligned columns; <paramref name="of"/> is how many rows they were taken from.</summary>
     /// <para><paramref name="places"/>: a last column `at`, where each row is written (`db.csv:3`), as `mark at` names it.</para>
+    /// <para><paramref name="asked"/>: the rows a question lists: the cells of several lines are given whole under them.</para>
     /// <summary>How long the book took to calculate, and how many rows it read from files: a sense of the scale.</summary>
     /// <para><paramref name="waited"/>: how long it waited for another question of the book first, which is none of what it took.</para>
     public static string Took(Workbook wb, TimeSpan took, DateTime? since = null, TimeSpan waited = default)
@@ -429,7 +430,7 @@ public static partial class TextReport
     public static string? KeyShown(Workbook wb, TableData t, int r, Column c) =>
         t.Decl.IsPivot && t.Decl.PivotRows.Contains(c.Name) && wb.GetCell(t, r, c) is EmptyValue ? "(empty)" : null;
 
-    public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null, bool places = false)
+    public static void Grid(StringBuilder sb, Workbook wb, TableData t, IReadOnlyList<int> rows, int of, bool totals, IReadOnlyList<Column>? only = null, bool places = false, bool asked = false)
     {
         // (only: those of its columns, in that order; else all of them.)
         var columns = only ?? t.Shown;
@@ -482,6 +483,14 @@ public static partial class TextReport
             sb.AppendLine(line.ToString().TrimEnd());
         }
         if (totalLine < 0 && more != null) sb.AppendLine(more);
+        // (Without the empty lines at its start and end, and one for many between: a log's lines are kept as breaks in
+        // the cell, so that the rows after it keep their lines.)
+        static List<string> Held(string whole)
+        {
+            var held = whole.Split('\n').Select(l => l.TrimEnd('\r')).SkipWhile(l => l.Trim().Length == 0).ToList();
+            while (held.Count > 0 && held[^1].Trim().Length == 0) held.RemoveAt(held.Count - 1);
+            return [.. held.Where((l, i) => l.Trim().Length > 0 || held[i - 1].Trim().Length > 0)];
+        }
         // (One row: what its cells cut to one line hold, whole, below it: a stack trace is read so, `… top 1`.)
         if (rows.Count == 1)
             foreach (var c in columns)
@@ -489,14 +498,51 @@ public static partial class TextReport
                 var whole = wb.Shown(t, rows[0], c);
                 if (OneLine(whole) == whole) continue;
                 sb.AppendLine($"  {c.Name}, whole:");
-                // (Without the empty lines at its start and end, and one for many between: a log's lines are kept as
-                // breaks in the cell, so that the rows after it keep their lines.)
-                var held = whole.Split('\n').Select(l => l.TrimEnd('\r')).SkipWhile(l => l.Trim().Length == 0).ToList();
-                while (held.Count > 0 && held[^1].Trim().Length == 0) held.RemoveAt(held.Count - 1);
-                for (int i = 0; i < held.Count; i++)
-                    if (held[i].Trim().Length > 0 || held[i - 1].Trim().Length > 0) sb.AppendLine(held[i].Trim().Length == 0 ? "" : "    " + held[i]);
+                foreach (var l in Held(whole)) sb.AppendLine(l.Trim().Length == 0 ? "" : "    " + l);
             }
+        // (Several rows: the cells of more lines than the one shown, whole under the rows, each by its row's place, where
+        // they are few lines in all. `sections show time, hits = matchAll(message, "^!!!.*")`, seven rows, gave the
+        // first of each row's lines and "(+8 lines)", and the lines were read by asking of each section alone. Of more
+        // lines, how they are had is said, once in an answer. Of the rows a question lists (`asked`): not of a book's
+        // tables as an answer shows them, nor of rows listed about a moment, each after its sign. Soro-Lab r144,
+        // DESIGN.md §11.531.)
+        else if (asked)
+        {
+            var cut = new List<(string Of, List<string> Lines)>();
+            int placed = Array.FindIndex([.. columns.Select(c => c.Name)], n => n == "at");
+            for (int n = 0; n < cells.Count; n++)
+                for (int i = 0; i < columns.Count; i++)
+                    if (MoreLines(cells[n][i]) > 0)
+                        cut.Add(($"{columns[i].Name}, whole, {(places && at[n].Length > 0 ? $"at {at[n]}" : placed >= 0 && cells[n][placed].Length > 0 ? $"at {cells[n][placed]}" : $"of row {n + 1}")}:", Held(cells[n][i])));
+            if (cut.Count > 0 && cut.Sum(m => m.Lines.Count) <= MostWholeLines)
+                foreach (var (which, held) in cut)
+                {
+                    sb.AppendLine("  " + which);
+                    foreach (var l in held) sb.AppendLine(l.Trim().Length == 0 ? "" : "    " + l);
+                }
+            else if (cut.Count > 0 && !sb.ToString().Contains(WholeHow, StringComparison.Ordinal))
+                sb.AppendLine(WholeHow);
+        }
     }
+
+    /// <summary>The most lines that cells of several lines are given whole in, under the rows of a list of several.</summary>
+    public const int MostWholeLines = 40;
+
+    static readonly string WholeHow = $"  (a cell of several lines shows its first, and how many more: the lines are given whole under the rows where they are {MostWholeLines} or fewer in all. Of fewer rows: `top 3`, or `top 1` for one whatever its lines)";
+
+    // The first line of a cell that is shown of it, and how many lines more it holds that are not empty.
+    static (string First, int More) FirstLine(string cell)
+    {
+        if (!cell.Contains('\n')) return (cell, 0);
+        var lines = cell.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
+        string first = lines.Count == 0 ? "" : lines[0];
+        int shown = 1;
+        // (A first line of tags in brackets alone says nothing: the line under it is what the row says, DESIGN.md §11.102.)
+        if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(first, @"^(?:\s*\[[^\]]*\])+\s*$")) { first += " ⏎ " + lines[1].Trim(); shown = 2; }
+        return (first, Math.Max(0, lines.Count - shown));
+    }
+
+    static int MoreLines(string cell) => FirstLine(cell).More;
 
     /// <summary>
     /// A cell as one line of a grid: its first line that is not empty, with how many more it has (a stack trace under its
@@ -506,16 +552,8 @@ public static partial class TextReport
     /// <param name="most">The most places it takes (more than the usual, for a column that says how long its cells are).</param>
     public static string OneLine(string cell, int most = MostCellWidth)
     {
-        string more = "";
-        if (cell.Contains('\n'))
-        {
-            var lines = cell.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => l.Trim().Length > 0).ToList();
-            cell = lines.Count == 0 ? "" : lines[0];
-            int shown = 1;
-            // (A first line of tags in brackets alone says nothing: the line under it is what the row says, DESIGN.md §11.102.)
-            if (lines.Count > 1 && System.Text.RegularExpressions.Regex.IsMatch(cell, @"^(?:\s*\[[^\]]*\])+\s*$")) { cell += " ⏎ " + lines[1].Trim(); shown = 2; }
-            if (lines.Count > shown) more = $" (+{lines.Count - shown} lines)";
-        }
+        (cell, int hidden) = FirstLine(cell);
+        string more = hidden > 0 ? $" (+{hidden} lines)" : "";
         if (Width(cell) > most)
         {
             var sb = new StringBuilder();

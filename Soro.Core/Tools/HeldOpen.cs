@@ -10,7 +10,8 @@ namespace Soro;
 /// last write so far, and a page said of a service that was running that it "ended after 8 seconds", the first write to
 /// the last of a file it still held (Soro-Lab r140, DESIGN.md §11.527). Said where files are looked at before a book is
 /// written (soro_inspectFile), once; no column of a book, which would be asked at every calculation: Windows takes
-/// a third of a second to name who holds one file, and seconds for a folder some of whose files are held.
+/// a third of a second to name who holds one file, and seconds for a folder some of whose files are held (and a
+/// tenth of a second for each file under its own folder, held or not: <see cref="Within"/>).
 ///
 /// Asked of Windows' Restart Manager, which opens no file (nothing a writer could collide with) and names a service of
 /// another session to one who is no administrator. Nowhere else is it told: no holder is said there, which is not "none".
@@ -41,6 +42,54 @@ public static class HeldOpen
                 if (!found.Contains(holder)) found.Add(holder);
         return found;
     }
+
+    /// <summary>
+    /// The programs that hold any of these files open, asked in the order given for so long and no longer. NotAsked:
+    /// how many, at the end of the list, were not reached. Windows names who holds the files of an ordinary folder at
+    /// a millisecond a file or less, and takes a tenth of a second for each file under its own folder (C:\Windows),
+    /// held or not: the 1,595 files of C:\Windows\INF were asked of for 155 seconds, and the answer about the folder
+    /// came after two and a half minutes (Soro-Lab r144, DESIGN.md §11.531). So the list is given with the files that
+    /// tell the most first (the last written), and asked by several at once, each a session of its own, a few files at
+    /// first and then as many as the time left allows at the pace seen.
+    /// </summary>
+    public static (IReadOnlyList<Holder> Holders, int NotAsked) Within(IReadOnlyList<string> files, TimeSpan within)
+    {
+        if (!OperatingSystem.IsWindows() || files.Count == 0) return ([], 0);
+        var found = new List<Holder>();
+        var clock = Stopwatch.StartNew();
+        int next = 0;
+        void Ask()
+        {
+            int some = 4;
+            while (true)
+            {
+                string[] taken;
+                lock (found)
+                {
+                    if (next >= files.Count || clock.Elapsed >= within) return;
+                    taken = [.. files.Skip(next).Take(some)];
+                    next += taken.Length;
+                }
+                var began = clock.Elapsed;
+                var holders = Asked(taken);
+                var took = clock.Elapsed - began;
+                lock (found)
+                    foreach (var holder in holders)
+                        if (!found.Contains(holder)) found.Add(holder);
+                // (As many next as a quarter of a second takes at this pace, and as the time left does; 500 at most,
+                // as of all at once.)
+                double each = Math.Max(took.TotalMilliseconds / taken.Length, 0.01);
+                double left = (within - clock.Elapsed).TotalMilliseconds;
+                some = (int)Math.Clamp(Math.Min(250, left) / each, 1, 500);
+            }
+        }
+        var askers = Enumerable.Range(0, Math.Min(Askers, files.Count)).Select(_ => Task.Run(Ask)).ToArray();
+        Task.WaitAll(askers);
+        return (found, files.Count - next);
+    }
+
+    // (How many ask at once: eight asked of 160 such files in 3.1 seconds, one in 13.8.)
+    const int Askers = 8;
 
     /// <summary>
     /// Which of these files are held, each with who holds it: asked one by one in the order given, until so long has

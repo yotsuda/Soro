@@ -536,6 +536,16 @@ public static partial class Inspector
 
     static string Alike(string start) => Regex.Replace(start, @"\s*\[\{[^{}]*\}\]\?", "");
 
+    // What of a start tells the kind of its file: not its comments, nor the marks of how grave a line is. Logs of
+    // sections are alike when they begin and end alike: what else is said of each, a code some write, a mark some lines
+    // begin with, is of the lines looked at, and the fullest of them is said of all. (Of a folder, and of a pattern:
+    // the nine logs of C:\Windows\INF, one kind to their folder, were "3 kinds, each a table of its own" to the pattern
+    // that finds them, by the `!!!` and the `!` their first lines held or not; and the folder, which asks of those of
+    // one name by their pattern, took the start of the first of the three, without the lines that count the `!`. A
+    // column of them was then written by a guess that found none. Soro-Lab r144, DESIGN.md §11.531.)
+    static string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !OfLevel(l))
+        .Where(l => !Regex.IsMatch(start, "^\\s*start \"", RegexOptions.Multiline) || Regex.IsMatch(l, "^\\s*(?:start|end) \""))));
+
     // `…/Logs/*_Execution.log`: the files a pattern finds, as a table's `from` finds them, looked at together: whether
     // one table reads them all, and by what (the start of the largest, with the pattern in its place); or which are read
     // otherwise. (Eleven files of a day each were asked one by one, and a pattern was answered "No file". DESIGN.md §11.126.)
@@ -714,7 +724,7 @@ public static partial class Inspector
         // (Not by the marks of how grave a line is: a file of one `!ERROR!` line and none of `!WARNING!` was said to be
         // of another kind than the rest, which a folder asked of said were one. The marks are of all the files of a kind,
         // as of a folder. Soro-Lab r88, DESIGN.md §11.343.)
-        string KindOfFile((FileInfo File, string Said) d) => StartOf(d.Said, d.File.Name) is var start && JsonRows.Is(d.File.Name) && start != d.Said && OnlyColumns(start) ? "\0rows of JSON" : Alike(NoLevel(start));
+        string KindOfFile((FileInfo File, string Said) d) => StartOf(d.Said, d.File.Name) is var start && JsonRows.Is(d.File.Name) && start != d.Said && OnlyColumns(start) ? "\0rows of JSON" : Bare(start);
         var kinds = compared.Select(f => (File: f, Said: Describe(f.FullName))).GroupBy(KindOfFile)
             .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Max(d => d.File.Length)).ToList();
         // (Of a kind, the file whose start says the most: the tags some of its lines write, which the others' lines do not.)
@@ -913,10 +923,6 @@ public static partial class Inspector
             if (said.Contains("no time Soro knows at the start of its lines", StringComparison.Ordinal)) { unknown.Add(g.Dir.Length > 0 ? $"{g.Dir}/{g.Name}" : g.Name); continue; }
             kinds.Add((g.Dir, g.Name.Contains('*') ? g.Name : g.Files[0].Name, g.Files, said, start));
         }
-        // (Logs of sections are alike when they begin and end alike: what else is said of each, a code some write, a
-        // mark some lines begin with, is of the lines looked at, and the fullest of them is said of all.)
-        string Bare(string start) => Alike(string.Join("\n", start.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal) && !OfLevel(l))
-            .Where(l => !Regex.IsMatch(start, "^\\s*start \"", RegexOptions.Multiline) || Regex.IsMatch(l, "^\\s*(?:start|end) \""))));
         // (Those of one folder a table reads alike, all at once: the pattern is what their names have alike, at the start
         // and at the end. When that finds a file of another kind there, they stay tables of their own.)
         foreach (var alike in kinds.Where(k => Bare(k.Start).Length > 0).GroupBy(k => (k.Dir, Bare(k.Start))).Where(g => g.Count() > 1).ToList())
@@ -1354,12 +1360,21 @@ public static partial class Inspector
         // said of a service still running that it "ended after 8 seconds", by the time of the file it held. Asked of
         // them all at once, which is quick where none is held; then of the last written one by one, for two seconds.
         // Soro-Lab r140, DESIGN.md §11.527.)
-        if (HeldOpen.Of([.. listed.Select(f => f.FullName)]) is { Count: > 0 } holders)
+        // (For three seconds, the last written first: Windows takes a tenth of a second for each file under its own
+        // folder, and the answer about C:\Windows\INF, 1,595 files none of them held, came after 159 seconds, 155 of
+        // them this question. Where it was not asked of them all, that is said, held or not: no word is not "none".
+        // Soro-Lab r144, DESIGN.md §11.531.)
+        string[] lastWritten = [.. listed.OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName)];
+        var (holders, unasked) = HeldOpen.Within(lastWritten, TimeSpan.FromSeconds(3));
+        string slow = unasked == 0 ? "" : $"Windows is slow to tell it of this folder, and the other {unasked:#,0} were not asked of.";
+        if (holders.Count > 0)
         {
-            var (held, notAsked) = HeldOpen.Each([.. listed.OrderByDescending(f => f.LastWriteTimeUtc).Select(f => f.FullName)], TimeSpan.FromSeconds(2));
-            string which = held.Count == 0 ? "" : $" (of those last written: {string.Join(", ", held.Take(8).Select(h => Path.GetRelativePath(root.FullName, h.File).Replace('\\', '/')))}{(held.Count > 8 ? ", …" : "")}{(notAsked > 0 ? $"; {notAsked:#,0} not asked of" : "")})";
-            sb.AppendLine($"Open in a program now: {HeldOpen.Said(holders)} {(holders.Count == 1 ? "holds" : "hold")} files of this folder open{which}. {HeldOpen.Means} {Asked("one file")} says who holds that one.");
+            var (held, notAsked) = HeldOpen.Each(lastWritten[..^unasked], TimeSpan.FromSeconds(2));
+            string which = held.Count == 0 ? "" : $" (of those last written: {string.Join(", ", held.Take(8).Select(h => Path.GetRelativePath(root.FullName, h.File).Replace('\\', '/')))}{(held.Count > 8 ? ", …" : "")}{(notAsked > 0 ? $"; {notAsked:#,0} not asked of one by one" : "")})";
+            sb.AppendLine($"Open in a program now: {HeldOpen.Said(holders)} {(holders.Count == 1 ? "holds" : "hold")} files of this folder open{which}. {HeldOpen.Means}{(slow.Length > 0 ? $" Asked of the {lastWritten.Length - unasked:#,0} files last written: {slow}" : "")} {Asked("one file")} says who holds that one.");
         }
+        else if (unasked > 0 && HeldOpen.Told)
+            sb.AppendLine($"Whether a program holds files of this folder open now was asked of the {lastWritten.Length - unasked:#,0} files last written, and none of them is held. {slow} {Asked("one file")} says who holds that one.");
         foreach (var (copy, of) in copies)
             sb.AppendLine($"{copy} holds lines of {of} over again (every line looked at, its first and its last, is in {of} too): it is left out of the book, where its rows would be counted twice.");
         if (unread.Count > 0)
@@ -1368,12 +1383,43 @@ public static partial class Inspector
             // ending, and 45 logs among the rest were not seen to be unread. Soro-Lab r82.)
             static string Why(FileInfo f) => f.Length == 0 ? "empty" : Workbook.Database(f) is { } db ? db + " database" : "binary, no text";
             var endings = unread.GroupBy(f => (Ending: f.Extension.ToLowerInvariant(), Why: Why(f))).OrderByDescending(g => g.Count()).ToList();
-            // (Those of bytes, by their endings, where no file that is read has the same: a pattern that finds them alone.)
-            string Whole() => string.Join(", ", unread.Where(f => Why(f) == "binary, no text" && f.Extension.Length > 0 && !kinds.Any(k => k.Files.Any(r => r.Extension.Equals(f.Extension, StringComparison.OrdinalIgnoreCase))))
-                .GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(4).Select(g => Syntax.Lexer.Literal((g.Any(f => Rel(f).Contains('/')) ? "**/*" : "*") + g.Key)));
+            // (The table that counts them: patterns that find them and no other file of the folder. By an ending, where
+            // every file of that ending is one of them; else by their names, where those are few and no other file
+            // has one. "Not read (521): .pnf ×513, .dat ×8" was followed by `table unread from "*.pnf", "**/*.dat"`,
+            // which counts 525: four more files end in .dat, texts named two lines below, and they were not among the
+            // files that are read, which alone were looked at. Two pages wrote the 525, one of them as "binary".
+            // Soro-Lab r134 and r144, DESIGN.md §11.531.)
+            var notRead = unread.ToHashSet();
+            var those = new List<string>();
+            int counted = 0;
+            foreach (var g in unread.Where(f => f.Extension.Length > 0).GroupBy(f => f.Extension.ToLowerInvariant()).OrderByDescending(g => g.Count()).Take(4))
+            {
+                string deep = g.Any(f => Rel(f).Contains('/')) ? "**/" : "";
+                var sameEnding = listed.Where(f => f.Extension.Equals(g.Key, StringComparison.OrdinalIgnoreCase) && !notRead.Contains(f)).ToList();
+                if (sameEnding.Count == 0)
+                {
+                    // (The ending as the files write it, where they all write it one way: a pattern is told from `.PNF` on Linux.)
+                    those.Add(Syntax.Lexer.Literal(deep + "*" + (g.Select(f => f.Extension).Distinct().Count() == 1 ? g.First().Extension : g.Key)));
+                    counted += g.Count();
+                    continue;
+                }
+                var byName = g.Select(f => f.Name).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase).ToList();
+                if (byName.Count > 4 || byName.Any(n => n.IndexOfAny(['*', '?', '[', '"']) >= 0) || sameEnding.Any(f => byName.Contains(f.Name, StringComparer.OrdinalIgnoreCase)))
+                {
+                    // (Or each by its path, of a few: `PERFLIB/0411/perfh.dat` is of bytes, `PERFLIB/0409/perfh.dat` a text.)
+                    if (g.Count() > 8 || g.Any(f => Rel(f).IndexOfAny(['*', '?', '[', '"']) >= 0)) continue;
+                    those.AddRange(g.Select(f => Syntax.Lexer.Literal(Rel(f))));
+                    counted += g.Count();
+                    continue;
+                }
+                those.AddRange(byName.Select(n => Syntax.Lexer.Literal(deep + n)));
+                counted += g.Count();
+            }
+            string Whole() => string.Join(", ", those);
+            string howMany = counted == unread.Count ? "How many they are is said in a page by a table of the files themselves," : $"How many of them a page says by a table of the files themselves, which finds {counted:#,0} of the {unread.Count:#,0} (the others are named by no pattern that finds them alone):";
             sb.AppendLine($"Not read ({unread.Count:#,0}): {string.Join(", ", endings.Take(8).Select(g => g.Count() == 1 ? $"{Rel(g.First())} ({g.Key.Why})" : $"{(g.Key.Ending.Length > 0 ? g.Key.Ending : "no ending")} ×{g.Count():#,0} ({g.Key.Why}, as {Rel(g.First())})"))}{(endings.Count > 8 ? ", …" : "")}."
                 // (A row for each, to count them by: "{{ 21 }} files are not read" was typed. Soro-Lab r119, DESIGN.md §11.417.)
-                + (Whole() is { Length: > 0 } those ? $" How many they are is said in a page by a table of the files themselves, `table unread from {those}` with `each file` under it (its columns file, size, modified): {{{{ count(unread) }}}}." : "")
+                + (Whole() is { Length: > 0 } from ? $" {howMany} `table unread from {from}` with `each file` under it (its columns file, size, modified): {{{{ count(unread) }}}}." : "")
                 // (Said for the reader of the page too: the logs that were read may not be the ones that tell. Soro-Lab r117.)
                 + (unread.Any(f => f.Length > 0 && Workbook.Database(f) == null) ? " What is binary is written in a form of its program's own, which that program's tools read and Soro does not: where such files are the program's logs, say in the page that they were not read." : ""));
         }

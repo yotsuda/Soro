@@ -1525,7 +1525,7 @@ public sealed partial class Workbook
             // (Where each is written, by default for the rows of files: what a finding cites, and `mark at` names.)
             if (rows.Count > 0) TextReport.Grid(sb, this, t, [.. rows.Take(maxRows)], rows.Count, totals: false, only,
                 // (Not beside a place the question shows itself, `show 開始, 件数, 開始.at`: the same place twice. r125.)
-                places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null && only?.Any(c => c.Name == "at" || c.Name.EndsWith(".at", StringComparison.Ordinal)) != true));
+                places ?? (!t.Decl.IsPivot && Under(t, rows[0]).Table != null && only?.Any(c => c.Name == "at" || c.Name.EndsWith(".at", StringComparison.Ordinal)) != true), asked: true);
             // (More rows than are shown: what to ask next, said. Fifty wide rows of 279 came back in the order of time, nine
             // in ten of them of no use, and the next question was the same one narrowed by guessing. Soro-Lab F0015.)
             if (rows.Count > maxRows)

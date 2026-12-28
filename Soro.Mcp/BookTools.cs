@@ -282,10 +282,29 @@ public static class BookTools
             if (process is null) return Yourself("`code` could not be started");
             process.StandardInput.Close();
             _ = process.StandardOutput.ReadToEndAsync();
-            var said = process.StandardError.ReadToEndAsync();
+            // (What it writes as an error, kept as it comes, by a thread of its own. Read to its end by a task, it was
+            // nothing at all until the end came, and the end was waited for a second: where every thread of the pool
+            // was busy, or a program `code` started still held the pipe, `code` "ended with 3" and what it had said
+            // of why was left out. Three runs of all the tests failed so, each on the test of this alone.
+            // DESIGN.md §11.531.)
+            var said = new System.Text.StringBuilder();
+            var reader = new Thread(() =>
+            {
+                try
+                {
+                    var some = new char[1024];
+                    for (int n; (n = process.StandardError.Read(some, 0, some.Length)) > 0;)
+                        lock (said) said.Append(some, 0, n);
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or InvalidOperationException) { }
+            }) { IsBackground = true, Name = "what `code` says" };
+            reader.Start();
             if (!process.WaitForExit(TimeSpan.FromSeconds(5)))
                 return " Asked VS Code to open it (`code` had not ended after 5 s, so whether it did is not known): do not open it yourself unless the user does not see it.";
-            string error = said.Wait(TimeSpan.FromSeconds(1)) ? said.Result.Trim() : "";
+            // (As far as it has come a second after `code` ended: a program it started may hold the pipe open for hours.)
+            reader.Join(TimeSpan.FromSeconds(1));
+            string error;
+            lock (said) error = said.ToString().Trim();
             // (What it said whole, on one line: cmd.exe's "is not recognized as …" is two lines, and the first alone was a
             // sentence cut in half, `'"…\Code.exe"' は、内部コマンドまたは外部コマンド、`. Soro-Lab r93, DESIGN.md §11.356.)
             string first = System.Text.RegularExpressions.Regex.Replace(error, @"\s*\r?\n\s*", " ").Trim();
