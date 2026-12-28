@@ -1064,7 +1064,21 @@ public sealed partial class Workbook
         if (head is "null" or "NULL" or "Null" or "nil" or "None" or "undefined") return Err("SR201", $"whether a cell holds nothing is `A is empty` in Soro (A is not empty; a value in its place, A ?? 0)");
         // (The name that was meant, a letter or two from it: among the names the finding lists.)
         string meant = Meant(head, [.. ctx.Table?.Sayable.Select(c => c.Name) ?? [], .. _values.Keys, .. NamedTables]);
+        // (On a row of a pair, a column of the rows it is made of: the pair's, once it is `by` it.)
+        if (ctx.Table != null && OfPairsRows(ctx.Table, head) is { } ofPairsRows) return Err("SR201", $"unknown name '{head}'{meant} ({string.Join("; ", known)}){ofPairsRows}");
         return Err("SR201", $"unknown name '{head}'{meant} ({string.Join("; ", known)}){(ctx.Table == null ? "" : OfPlace(head))}{OfRowAsking(ctx, head) ?? (ctx.Table == null ? "" : Elsewhere(ctx.Table, head))}");
+    }
+
+    // Said after a name a pair does not have, where the rows it is made of have a column of it: `any(T before this
+    // within 1s same file)` on a row of a pair of runs with no `by` was "unknown name 'file'", the three columns of the
+    // pair, and that `file()` says it of each row with a column to write under the table, of a table whose rows are of
+    // no one file. What makes it the pair's is `by file` under it. Null: no pair, or its rows have none. Soro-Lab r139.
+    string? OfPairsRows(TableData here, string name)
+    {
+        if (PairWritten(here.Decl) is not { SourceTable: { } from } pair || pair.PairBy.Contains(name) || !_tables.TryGetValue(from, out var rows)) return null;
+        Listed(FactKey.Columns, rows);
+        return rows.Find(name) == null ? null
+            : $"; '{name}' is a column of '{rows.Name}', the rows the pair '{here.Name}' is made of, and a row of the pair is several of them: the line `by {name}` under the pair makes each of its rows of one {name}, and `{name}` a column of it (then `same {name}` is of the row's own)";
     }
 
     /// <summary>The word for the row that asks: `this.COLUMN`, in what an aggregate reads of the rows it goes over.</summary>
@@ -6172,6 +6186,9 @@ public sealed partial class Workbook
     const string NearestRow = "the row nearest before a row is last(TABLE before this), the one nearest after it first(TABLE after this) (`same file`: of its file), "
         + "and its columns after a point, last(TABLE before this).time, .at; how long before, time - last(TABLE before this).time; that there is one, any(TABLE before this)";
 
+    const string HowManyOfAUnit = "how long from one time or date to another is the one less the other, b - a, a length of time; how many days that is, a number, is it divided by a day, "
+        + "(b - a) / 1d (hours / 1h, minutes / 1min, seconds / 1s; whole ones, int((b - a) / 1d)); the days a time is on, a.date";
+
     // The functions of other languages (Excel, SQL, Python) an AI or a person writes first, and what Soro writes for each.
     static readonly Dictionary<string, string> Instead = new()
     {
@@ -6180,6 +6197,18 @@ public sealed partial class Workbook
         ["previous"] = NearestRow + "; the row just above in the table's order, prev(COLUMN), prev(COLUMN by file)",
         ["preceding"] = NearestRow,
         ["following"] = NearestRow,
+        // (`days(max(logs.time).date - min(logs.time).date) + 1`: the list of functions, and none of them the answer; it
+        // was put together from an earlier answer, "83d". Soro-Lab r139.)
+        ["days"] = HowManyOfAUnit,
+        ["hours"] = HowManyOfAUnit,
+        ["minutes"] = HowManyOfAUnit,
+        ["seconds"] = HowManyOfAUnit,
+        ["totaldays"] = HowManyOfAUnit,
+        ["totalhours"] = HowManyOfAUnit,
+        ["totalminutes"] = HowManyOfAUnit,
+        ["totalseconds"] = HowManyOfAUnit,
+        ["datediff"] = HowManyOfAUnit,
+        ["datedif"] = HowManyOfAUnit,
         ["power"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
         ["pow"] = "a power is written a ^ b (x ^ 0.5 is sqrt(x))",
         ["log"] = "write ln(x) for the natural logarithm, log10(x) for that of 10 (of another base b: ln(x) / ln(b))",

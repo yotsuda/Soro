@@ -13,6 +13,10 @@ to the GitHub Release as it is.
   of the two; of the rest nothing was held to the data. `the rest`, `the others`, `everything else`, `ほかは`, `残りは`,
   `以外は` after the last claim of a sentence, with nothing quoted after them, are told, with the claim to write
   (`{{ check all(TABLE where not …, CONDITION) }}`); in a sentence with no claim they are told as "every" is.
+- `[books]` **What is refused says what to write, in two more places.** `same file` asked by a row of a pair that has
+  no `by` ("unknown name 'file'") says that `file` is a column of the rows the pair is made of, and the line that makes
+  it the pair's, `by file`. `days(b - a)`, `hours(…)`, `datediff(…)` say how many days a length of time is:
+  `(b - a) / 1d`.
 
 ### Fixed
 

@@ -17308,3 +17308,35 @@ subset が同じ表のピボットを読めないこと（feedback の 4 の 2 �
 
 **検査**: `OneHundredThirtyEighthTimeTests`（subset の下の subset が別の subset のピボットを読む・表の subset と列が読む: この 2 件は直す前の版で落ちることを見た; 本当の輪は SR215; 行を足し引きした版・輪のある版を行き来して、一から計算した本と同じ; 「残り」の文 9 通り）。
 
+### 11.526 139 回目の試用（r139、OneDrive の setup ログ）: 対の行の `same K` の断りが `by K` を言う、`days(…)` の断り（2026-12-28）
+
+Lab の `trials/r139_20261228`。0.4.0 の MCP サーバーの回（§11.525 の直しは入っていない版）。45 ファイル 17,513 行（UTF-16LE）と、読めない .odl・.aodl 21 本、SQLite 2 つ。断り 4 回、手引きの読み直し 0 回、問い 6 つは Soro だけで答え、pwsh の数え直しと全部一致。Soro が計算した値の誤りは無い。前の回の「見るもの」: 表の subset をピボットの `where` に読む形（`pivot standalone from logs` の `where standaloneRows`）は 1 度で書かれ、SR322 の「すべて」は 1 度で直った。同じ名前のファイルは無い（SR330 は見えていない）。
+
+**1. 対の行の `same file` が「unknown name 'file'」（文を直した）**
+
+```
+pair updateChecks from updateXml
+  run began to ended gap 10ms
+  col n = count()
+```
+
+の行から `all(updateChecks, any(noApplicable before this within 1s same file))` を尋ねると、「unknown name 'file' (columns of 'updateChecks': began, ended, n; …); `file()` says it of each row: a column of it, `col file = file()` under the table」。後ろの半分は、ファイルを読む表に向けた文で、対には当たらない（対の行は 1 つのファイルの行ではない）。読み手は手引きの `by file` を思い出して直した（手引きにはあった）。r129 でも同じ形の対で `by` が抜けていた（そのときは黙って ✓: SR326 を入れた）。
+
+**直し**: 対の行で名前が無く、その対が作られる元の行にその列があるとき（`OfPairsRows`）、行の場所の関数の文とほかの表の一覧の代わりに、「'file' is a column of 'updateXml', the rows the pair 'updateChecks' is made of, and a row of the pair is several of them: the line `by file` under the pair makes each of its rows of one file, and `file` a column of it (then `same file` is of the row's own)」と言う。セルは読まない（元の表の列の一覧を読んだと記録する: `Listed(FactKey.Columns, …)`）。
+
+**2. `days(b - a) + 1` が関数の一覧だけ（文を直した）**
+
+「どの日にも行がある」を `countDistinct(logs.time.date) = days(max(logs.time).date - min(logs.time).date) + 1` と書き、SR216 は関数の一覧を返した。一覧に答えは無い: 長さを数にするのは関数でなく割り算（`(b - a) / 1d`）。読み手は前の問いの答え「83d」から自分で組んだ。
+
+**直し**: `days`・`hours`・`minutes`・`seconds`・`totalDays` ほか・`datediff`・`datedif` を、ほかの言語の関数の表（`Instead`）に足した: 「how long from one time or date to another is the one less the other, b - a, a length of time; how many days that is, a number, is it divided by a day, (b - a) / 1d (hours / 1h, …; whole ones, int((b - a) / 1d)); the days a time is on, a.date」。関数 `days(…)` は足さない（書き方が 2 通りになる）。単数の `day(…)`・`hour(…)` は前から「点の後ろ」を言う（別のこと: 時刻の部分）。
+
+**直していないこと（集めるだけ）**
+
+- `before this within 1s` は同じ時刻の行を含まない（`around this before 1s` は含む）。check の ✗ の説明が言い、1 度で直った。ミリ秒まで同じ行が並ぶログでは「直前」が同時刻のことは多いが、`before` に同時刻を入れると「前」の意味が変わる。手引き `tasks:logs` は上限の 2 字手前で、✗ の説明で足りている。
+- `run … gap 1s` が 2 回を 1 つにした（45 回）。overview の 46 回と違うことで読み手が気づいた。式どおりの値。
+- 同じ WebClient の id が別の日のダウンロードで使い回されていた。データの性質。
+- `previous(…)` の断りは `prev(COLUMN)` を言い、1 度で直った。
+- 時刻が UTC かの確かめ（ファイルの更新時刻との比べ）は overview が言っていた。読み手は頼まれて外でも確かめた。
+
+**検査**: `OneHundredThirtyNinthTimeTests`（対の行の `same K` の断りが `by K` を言い、ファイルの表の文を言わない; その行を足すと答える; どちらにも無い名前は前のまま; `days`・`hours`・`datediff` の断りが `/ 1d` を言い、その書き方が答える）。
+
