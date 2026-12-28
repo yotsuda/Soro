@@ -8,6 +8,10 @@ And a spreadsheet as code beside them, for you and your AI.</b></p>
 > Soro is an early preview. Install it from the
 > [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=yotsuda.soro).
 
+[![Watch on YouTube: from a CSV file to a pivot and a chart, in 104 seconds](editors/vscode/media/screenshots/story.png)](https://youtu.be/fT_V1hADeQA)
+
+*Watch: [from a CSV file to a pivot and a chart](https://youtu.be/fT_V1hADeQA) (104 seconds, with sound).*
+
 ![A CSV file of a million rows, open as a spreadsheet](editors/vscode/media/screenshots/grid.png)
 
 ## What it does

@@ -3,6 +3,10 @@
 **A CSV file of any size, as a spreadsheet in VS Code. Logs and JSON too, read as tables. And a
 spreadsheet as code beside them, for you and your AI.**
 
+[![Watch on YouTube: from a CSV file to a pivot and a chart, in 104 seconds](https://raw.githubusercontent.com/yotsuda/Soro/main/editors/vscode/media/screenshots/story.png)](https://youtu.be/fT_V1hADeQA)
+
+*Watch: [from a CSV file to a pivot and a chart](https://youtu.be/fT_V1hADeQA) (104 seconds, with sound).*
+
 ![A CSV file of a million rows, open as a spreadsheet](https://raw.githubusercontent.com/yotsuda/Soro/main/editors/vscode/media/screenshots/grid.png)
 
 - **Open a CSV file and it is a spreadsheet.** Type into cells, paste a block copied from Excel,
