@@ -367,6 +367,9 @@ public static partial class BookParser
             public string? Others { get; set; }
             public string? Last { get; set; }
         }
+        // How far in the leftmost line of the table stands that is no subset, of those after the last subset read: a line
+        // further in than it is under it, not under the subset.
+        int _plain = int.MaxValue;
         // What a column of a table of several sources is in each of them, said on lines under it (`web = ts`): the column
         // line they are of, and each source's formula by its name (DESIGN.md §11.97).
         Statement? _bySourceAt;
@@ -1285,6 +1288,7 @@ public static partial class BookParser
                     // skipped, so one mistake is one finding and they do not land in the table above.
                     _lastCol = null;
                     _levels.Clear();
+                    _plain = int.MaxValue;
                     _current = Unread;
                     _current = Top(s, keyword, rest);
                     if (_current is TableDecl made) made.Home = _home;
@@ -1951,9 +1955,17 @@ public static partial class BookParser
             if (keyword is not ("subset" or "others"))
             {
                 // (What stands further in than a subset is of its rows, and only more of them by a name is said there.)
-                if (_levels.LastOrDefault(l => l.Last != null) is { } under && indent > under.Indent && keyword is not ("note" or "about"))
-                    throw new SyntaxException($"further in than the subset '{under.Last}' stand the subsets of its rows (`subset NAME where …`, `others NAME`): `{keyword}` is of the table, as far in as '{under.Last}'");
+                // (Under the subset: no other line of the table, as far in as it or less, stands between them. `col time`
+                // after the subsets, and `of execution = timeStamp` under it, is under the column: it was read as under
+                // the last subset, however many lines above, and the table lost the column. Soro-Lab r141, DESIGN.md §11.528.)
+                if (keyword is not ("note" or "about"))
+                {
+                    if (_levels.LastOrDefault(l => l.Last != null && l.Indent < indent) is { } under && _plain > under.Indent)
+                        throw new SyntaxException($"further in than the subset '{under.Last}' stand the subsets of its rows (`subset NAME where …`, `others NAME`): `{keyword}` is of the table, as far in as '{under.Last}'");
+                    _plain = Math.Min(_plain, indent);
+                }
             }
+            else _plain = int.MaxValue;
             // Further in than a subset, of its rows: `subset 拒否 where コード = 0x80070005` under `subset 警告以上 where …` keeps
             // those of 警告以上. `others 残り`, after some beside one another: the rows of what they are under that none of them
             // keeps. "Each error is of one of these kinds" was written `subset 残り where 警告以上 and not (拒否 or 更新なし or …)`,

@@ -17378,3 +17378,43 @@ Lab の `trials/r140_20261228`。`C:\Program Files\Microsoft OneDrive\FileSyncHe
 
 **検査**: `OneHundredFortiethTimeTests` 4 件（フォルダが、ファイルを開いたままの `cmd` を pid つきで言い、開かれていないファイルは挙げない; ファイル 1 つも言い、プログラムが終われば言わない; 自分が開いているファイルは挙げない; 同じ名前はまとめて言う。Windows でだけ確かめる）。実物（`soro-dev`）: 上の 2 つの文が r140 のフォルダと .aodl で出た。
 
+### 11.528 141 回目の試用（r141、UiPath Studio / Robot のログ）: 表の下の subset を、下に行を持つ列より前に書ける（2026-12-28）
+
+Lab の `trials/r141_20261228`。`F:\tmp\Logs`（23 ファイル 36,122 行、6 種類の元を `all` にまとめた本）。断り 4 回（本 2、問い 2）はどれも返った文だけで直り、手引きの読み直しは 0 回。5 つの問いは Soro だけで答え、pwsh で行を直に数えた分は全部一致。黙って違う答えは無い。前の回の「見るもの」（§11.525〜§11.527 の文、「Open in a program now」）は、この案件では出ていない（古いログで、開いているプログラムは無い）。
+
+**1. subset の後ろの `col time` の下の `of` が「subset の下」と読まれた（パーサーを直した）**
+
+```
+table all from uipath_studio, execution, …
+  zone +09:00
+  subset warnOrMore where level >= "Warn"
+    subset errors where level = "Error"
+    others warns
+  subset heartbeatOk where message has "HeartbeatV2 Status:OK"
+  col source = source()
+  col time
+    of execution = timeStamp
+```
+
+が「SR110 further in than the subset 'heartbeatOk' stand the subsets of its rows …: `of` is of the table, as far in as 'heartbeatOk'」と、その結果の「SR205 'all' has no column 'time'」。`of` の行は、すぐ上の `col time` の下に書いてある。パーサーは「最後に読んだ subset より深い行」を、間に何行あっても subset の下と読んでいた（§11.407 の見張り）。読み手は subset を `sort time` の後ろへ動かして直し、「subset は `of` を持つ `col` より後ろに書く、と手引きに」と望んだ。
+
+- **直し**: 手引きに順番の決まりを足さず、決まりのほうを無くした。行が「subset の下」なのは、その subset との間に、subset と同じかそれより浅い、subset でない行が無いときだけ（`BookParser` の `_plain`: 最後の subset の後ろの、subset でない行のいちばん浅い字下げ）。字下げの読み方としてふつうのこと: 行は、自分より浅いすぐ上の行の下。
+- subset の並び（`others` が数える「横の subset」）は、間に列の行があっても続く（今までどおり: 列の行は並びを切らない）。
+- **合わせて直った見落とし**: subset の下の subset の横（同じ深さ）に書いた `col` は、断られずに表の列になっていた（見張りが「最後の段より深いか」だけを見ていた）。外の subset の下なので、同じ文で断る。
+- 見送ったもの: subset のすぐ下の `col`・`of` を「表の行として読む」こと（字下げが黙って無視される。今の断りが正しい）。
+
+**2. 断り 3 回（文だけで直った。直していない）**
+
+- `robot show … by file` → 「'robot' has no column 'file' …; `by file = file()`」。1 度で直った。
+- `check none(all where time > quiet.since and time < quiet.until)` → SR207 が `only(quiet.since)` を言った。読み手は check をやめ、ページでは `first(quiet).since` と書いた（1 行だけの対）。手引き `tasks:logs` は `episodes.ended.at` の形だけを見せている、という指摘: 文が答えを言っており、`tasks:logs` は上限の 2 字手前。足さない。
+- `after "Robot.log:75100"` → SR310 が上の行（`Robot.log:75099`）を言った。§11.397 のまま（行の始まりでない行を、黙って上の行にしない: 表の `where` が落とした行かもしれない）。
+
+**直していないこと（集めるだけ）**
+
+- 種類の数（Error 58、Warn 36）は `shape(firstLine(message))` の分け方しだい、と読み手が自分で書いている。式どおりの値。
+- 「10 分以内を 1 回」「いちばん重い出来事」は読み手の判断。ページがそう言っている（`value episodeGap`）。
+- SR282（30 秒ごとの heartbeat に `within 1min`）は、読み手の文を「止まらなかった」に弱めさせた。働いている。
+- SR268（手で書いた数）は 5 つに出て、印・値・バッククォートで直った。
+
+**検査**: `OneHundredFortyFirstTimeTests` 6 件（subset を列の前に書いた本が、後ろに書いた本と同じ答え; 列の行を挟んだ subset も `others` の横; subset のすぐ下の `col`・`of`、subset の下の subset の横の `col`、subset の下の列の下の `of` は前と同じ文で断る。うち 3 件は直す前の版で落ちることを見た）。実物（CLI の `soro check --brief`）: r141 の本を、読み手が最初に書いた順（subset が `zone` のすぐ下）に戻したものが、通った本と同じ答え。
+

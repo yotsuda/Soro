@@ -33,6 +33,12 @@ to the GitHub Release as it is.
   was none of. So was a column of the table that reads such a pivot. A table made from another now waits for what the
   columns it names read, when waiting for what all the columns read lets none be made.
 - `[mcp]` The first part of the guide to logs (`tasks:logs`) says that a `\` in a text is written once.
+- `[books]` The subsets of a table may stand before its columns. `of execution = timeStamp` under `col time`, some
+  lines below the last `subset`, was refused as "further in than the subset" (SR110), and the table lost the column
+  (SR205): a line was read as under the last subset however many lines of the table stood between them. A line is
+  under a subset only where no other line of the table, as far in as the subset or less, stands between them. And a
+  `col` beside a subset of a subset, which was taken as a column of the table without a word, is refused as one
+  straight under a subset is.
 
 ## 0.4.0
 
