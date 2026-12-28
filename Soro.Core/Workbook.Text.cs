@@ -528,7 +528,8 @@ public sealed partial class Workbook
                 // empty)`, `count(履歴 where secret(入力) is not empty)`. Never the secret itself. DESIGN.md §11.165.
                 if (count != 1) return Usage("secret(TEXT): the kind of secret the text seems to hold (a JWT, a Bearer token, a password written out), empty where none (TABLE where secret(message) is not empty)");
                 if (TextOf(0, out var held) is { } bad) return bad;
-                return SecretIn(held) is { } kind ? new TextValue(kind) : EmptyValue.Instance;
+                // (And what the name of its column makes one, `secret(password)`: SecretNamed.)
+                return (SecretIn(held) ?? SecretNamed(NameSaid(c.Args[0]), held)) is { } kind ? new TextValue(kind) : EmptyValue.Instance;
             }
             case "level" or "exception" or "exceptionType" or "firstLine" or "body":
             {

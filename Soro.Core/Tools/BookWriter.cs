@@ -396,6 +396,7 @@ public static partial class BookWriter
         while (said.Length > 1 && said[^1].Length == 0) said = said[..^1];
         while (said.Length > 1 && said[0].Length == 0) said = said[1..];
         if (said.All(l => l.Length == 0)) return "";
+        if (OtherLetters(book, old) is { Length: > 0 } letters) return letters;
         bool Is(int n, int k) =>
             said.Length == 1 ? lines[n].Contains(said[0], StringComparison.Ordinal)
             : k == 0 ? lines[n].TrimEnd().EndsWith(said[0], StringComparison.Ordinal)
@@ -413,6 +414,35 @@ public static partial class BookWriter
             return $" Its first line is at line {first + 1}; its line {k + 1} is not the book's line {first + k + 1}{theirs}.";
         }
         return PartsAt(book, old.Trim());
+    }
+
+    // Where an `old` is in the book but for how a letter of it is written: a figure, a letter or a blank of full width
+    // for one of half, or the other way (`４` for `4`), which look the same where they are read. The first letter that
+    // differs, each by its number, and its line. (`行、４ 種類。` for the book's `行、4 種類。` was "not in the book" and
+    // no more: too short for where it parts to be said. Soro-Lab r146, DESIGN.md §11.533.)
+    static string OtherLetters(string book, string old)
+    {
+        static (string Text, List<int> At) Plain(string text)
+        {
+            var plain = new System.Text.StringBuilder(text.Length);
+            var at = new List<int>(text.Length);
+            for (int i = 0; i < text.Length; i++)
+            {
+                string one = char.IsSurrogate(text[i]) ? text[i].ToString() : text[i].ToString().Normalize(System.Text.NormalizationForm.FormKC);
+                plain.Append(one);
+                for (int k = 0; k < one.Length; k++) at.Add(i);
+            }
+            return (plain.ToString(), at);
+        }
+        var (theirs, at) = Plain(book);
+        var (mine, _) = Plain(old.Trim());
+        if (mine.Length == 0 || theirs.IndexOf(mine, StringComparison.Ordinal) is not (>= 0 and var found)) return "";
+        string said = old.Trim();
+        int start = at[found], k = 0;
+        while (k < said.Length && start + k < book.Length && said[k] == book[start + k]) k++;
+        if (k == said.Length || start + k >= book.Length) return "";
+        static string Named(char c) => $"`{c}` (U+{(int)c:X4})";
+        return $" It is at line {book.AsSpan(0, start).Count('\n') + 1} but for how a letter is written: `old` has {Named(said[k])} where the book has {Named(book[start + k])}. Copy it from the book.";
     }
 
     // Where an `old` that is nearly in the book parts from it: how far it is there from its start, and what each has next;

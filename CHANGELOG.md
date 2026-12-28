@@ -26,6 +26,19 @@ to the GitHub Release as it is.
   it the pair's, `by file`. `days(b - a)`, `hours(…)`, `datediff(…)` say how many days a length of time is:
   `(b - a) / 1d`.
 
+- `[books]` `[mcp]` `[cli]` **`mask secrets` hides a cell its column names a secret.** A table of rows of JSON or of a
+  CSV file with a column `password`, `api_key`, `token` or `sessionId` showed its cells as they are, though the book
+  said `mask secrets`: the same name and value written in a line of text (`"password": "…"`, `password=…`) were
+  hidden, and so were those of a file of one object. A cell under such a name is `‹secret›` whole, wherever it is
+  shown: the tables, an answer (`first(users).password`), a column a question or the book makes of it
+  (`show p = password`, `col p = password`), the keys of groups (`by sessionId`), what is written out. By the last
+  words of the name (`userPassword`, `DB_PASSWORD`, `session_id`; not `passwordChanges`), and by the value as a line
+  would have it: of a token or an id, long and with a figure in it. The finding counts them by their column (SR227),
+  `secret(password)` says their kind, and `soro_inspectFile` and `soro inspect` say how many such a column holds and
+  show none of its values. **An answer that changes**: such cells were shown, and are not; SR227 counts their rows; a
+  book that lists its rows by a session's id shows `‹secret›` for each (what is calculated reads the id as it is:
+  `count()` by it, `heavy.sessionId != other.sessionId`). To see them, the table is read by a book that masks none.
+
 ### Tools and the MCP server
 
 - `[mcp]` `[cli]` **Who holds a file open now is said (Windows).** `soro_inspectFile` and `soro inspect` say, of a folder,
@@ -82,6 +95,22 @@ to the GitHub Release as it is.
 - `[pages]` The number of a section written in bold or in italics, a heading of its own line without a `#`
   (`**4.1. What changed**`, `**4.1.** What changed`), is the number of a section, as `### 4.1.` is: it was a number
   typed (SR268). With its full stop, as a line that begins `4.1. ` has it: `**2.5 s**` is a number.
+- `[pages]` And without its full stop, `4.1 What changed` at the start of a line (in bold too), where the page has the
+  section it is within (`## 4. …`) above it and the one before it (`4.1`, of `4.2`): `2.5 s was the longest` at the
+  start of a line, of a page with no `2.4`, is a number typed as before.
+- `[books]` A pair of a table whose times are a column typed with how they are written (`col timestamp : datetime
+  unixms`, `col when : datetime "M/d/yyyy h:mm:ss tt"`) goes by that column, as by one typed `: datetime`. It was
+  refused ("a pair holds the times of its rows … no column is typed `: datetime`") until `time timestamp` was written
+  under it.
+- `[mcp]` An `old` of `soro_proposeBook` that is in the book but for how a letter is written, a figure or a blank of
+  full width for one of half (`４` for `4`), is told so: the line, and the two letters by their numbers ("`old` has
+  `４` (U+FF14) where the book has `4` (U+0034)"). It was "not in the book" and no more.
+- `[books]` `[mcp]` What looks like a secret is found after a name it ends too, `DB_PASSWORD=…`, `user_password: …`
+  (a word begins after a `_`); and of a value in quotes, the quote that opens it is kept as the one that closes it
+  (`"sessionId":"‹secret›"`; it was `"sessionId": ‹secret›"`).
+- `[mcp]` `[cli]` Who holds the files of a folder open is asked by the thread that answers, and by threads of its own
+  beside it: on a machine at work, where none given to the pool began within the three seconds, nothing was asked,
+  and a folder of two files, one of them held, was said to have none held.
 
 ## 0.4.0
 

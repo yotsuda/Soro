@@ -572,7 +572,8 @@ Of a few marks or moments, the rows of each come under it.
 - `mask secrets` (under `book`, for the whole book; or under a table): what looks like a secret (a
   JWT, `Bearer …`, `password=…`, an AWS key) becomes `‹secret›`. Which rows hold one: `secret(TEXT)`,
   the kind of secret a text seems to hold (`a JWT`), empty where none: `TABLE where secret(message) is
-  not empty`, `count(…)`, `first(…)` for a mark of the row. Never the secret itself.
+  not empty`, `count(…)`, `first(…)` for a mark of the row. Never the secret itself. A cell under a
+  column named as one (`password`, `api_key`, `token`, `sessionId`) is `‹secret›` whole.
 - `mask COLUMN` (under a table): the column becomes `‹masked›`.
 - Kept out of whatever is shown: the report, the answers of the tools, `explain`, findings, quoted
   values and tables, charts, the preview. A table made from it masks the same, and a `value` or an

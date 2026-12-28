@@ -1005,7 +1005,10 @@ public static partial class BookParser
                 if (of == null || deep > 16) return null;
                 if (!of.IsPair && of.PairTime is { } said) return said;
                 if (of.Times.Concat(of.Day != null ? of.Clocks : []).FirstOrDefault() is { } read) return read;
-                if (of.Cols.FirstOrDefault(c => c.TypeText == "datetime" && c.Formula == null)?.Name is { } typed) return typed;
+                // (Typed one however its times are written: `: datetime unixms`, `: datetime "M/d/yyyy h:mm:ss tt"`. A pair
+                // of a table whose one column of times was `col timestamp : datetime unixms` was refused with "no column is
+                // typed `: datetime`". Soro-Lab r146, DESIGN.md §11.533.)
+                if (of.Cols.FirstOrDefault(c => c.Formula == null && c.TypeText is { } type && (type == "datetime" || type.StartsWith("datetime ", StringComparison.Ordinal) || type.StartsWith("datetime\t", StringComparison.Ordinal)))?.Name is { } typed) return typed;
                 if (of.Parts.Count > 0)
                 {
                     var theirs = of.Parts.Select(p => p.IsFile ? null : TimeSaid(Book.Tables.FirstOrDefault(t => t.Name == p.Source && t != of), deep + 1)).ToArray();

@@ -17580,3 +17580,52 @@ feedback と notes を、今の版の実物（`soro-dev` と CLI、同じフォ�
 
 **検査**: `OneHundredFortyFifthTimeTests` 8 件（太字・斜体・`__`・`***`、点が印の中と外、`)`: どれも SR268 なし、文の中の `4.1` も; `**2.5 seconds**`・`**12 rows**` と、節の番号の行のほかの数は言う）。節の番号の 5 件は直す前の版で落ちることを見た。実物: 読み手の本の `### 4.1.`・`### 4.2.` を太字の行に戻した写しが、所見なし・主張 5 つとも成り立つ。
 
+### 11.533 146 回目の試用（r146、Claude Code の入力の履歴）: 列の名前が秘密と言うセルを `mask secrets` が隠す、`: datetime unixms` の列は対の時刻、点なしの小節の番号、字の幅だけ違う `old`（2026-12-28）
+
+Lab の `trials/r146_20261228-history`。`~/.claude/history.jsonl`（1 ファイル・10,413 行。r136 と同じファイル）。式・本が断られたのは 3 回、道具が断ったのが 1 回、どれも返った文だけで直り、手引きの読み直しは 0 回。数は PowerShell の数え直しと全部一致（1 つの食い違いは読み手の正規表現が狭かった: Soro の JWT 1 行が正しい）。黙って違う答えは 1 件で、読み手の条件（`has "あなた"`）による。Soro で答えられなかった問いは無い。MCP サーバーがどの版だったかは feedback に無い（`4.1 …` が SR268 になっているが、点なしの形なので §11.532 の前後は分からない）。
+
+feedback と notes を、今の版の実物（`soro-dev`、読み手の本の写し）で 1 つずつ再現した。読み手のセッションの記録（`~/.claude/projects` の JSONL）で、断られた本文そのものを確かめた。Soro の側の訳は 4 つと、検査で見つけた 1 つ。
+
+**1. 列の名前が秘密と言うセル（利用者が「全部隠す」を選んだ）**
+
+- notes の「気づき」:「`hist at` で行を丸ごと見せたとき、`sessionId` の値が ‹secret› に隠された。表の sessionId 列は隠されない」。1 行の文字としては `sessionId":"…"` が「a token written out」の形に当たり、表では名前（列）と値（セル）が離れているので何も当たらない。
+- 同じ訳で、**JSON の行・CSV の `password`・`api_key` の列のセルが、`mask secrets` と書いた本の表にそのまま見えていた**。`soro_inspectFile` も値の見本として見せていた（「said by kind and line, never shown」と説明しているのに）。SR227 も数えない。1 つのオブジェクトの JSON は §11.392 で、読むときにキーで隠していた（`JsonRows.Safe`）: 行の JSON と CSV だけが穴。
+- 利用者に 3 案（全部隠す・password と key だけ・直さない）を見せ、「全部隠す」。
+- **決まり（`Workbook.SecretNamed(name, text)`）**: 名前の終わりの語（`userPassword` → `password`、`session_id` → `sessionid`、`DB_PASSWORD`。語の切れ目は記号と小文字→大文字）と値を 1 行に書いたもの（`password=値`。値の中の空白・引用符・`&,;` は `_` に）が、今の秘密の形に当たれば秘密。形は足していない: token・id の類は「長くて数字を含む」のまま（`token: expired` は秘密でない）。`passwordChanges` は当たらない（語で終わらない）。`secret(…)` が返す種類の言葉（`a JWT`）は秘密でない（`col secret = secret(message)`）。4 字未満・4,096 字超は見ない。名前ごとの判定は覚える（`SecretNames`）。
+- **隠す所**: セルの出口 `Exported`（表・グリッド・書き出し。列の名前、`OfName`、式が渡す列の名前 = `col p = password`・`show p = password`・ピボットの `rows s = sessionId`: `NameSaid(Expr)` は名前・`.名前`・`first`/`last`/`min`/`max`/`list`/`trim`/`lower`/`upper`/`text` の引数をたどる）、表でない値 `Shown(Value, of)`（`first(users).password`）、問いの群の鍵と値、シート・データベースの行の丸ごと、フィルタの一覧、行の名前（鍵）。セルは丸ごと `‹secret›`。
+- **数える所**: SR227（`SecretAt`: 列ごとの数に入る）、`secret(password)`（引数の名前から）。`soro_inspectFile` は、そういう列を名前・空の数・違う値の数と「! N cells seem to hold …, by the name of the column … not shown here」だけで言い、値・範囲・下書きの対の材料にしない。
+- **合わせて直した文字の形**: `password` などの形の頭が `\b` で、`DB_PASSWORD=…`・`user_password: …` は当たらなかった（`_` は語の字）。`(?<![A-Za-z0-9])` に。引用符の中の値は開く引用符を残す（`"sessionId":"‹secret›"`。前は `"sessionId": ‹secret›"` と閉じる引用符だけ残った）。
+- **代わりに失うもの**（利用者に見せて選ばれた）: `by sessionId` の集計は数は合うが見出しが全部 `‹secret›`。計算は元の値を読む（読み手の本の `heavy.sessionId != heavyPrev.sessionId` は成り立つまま）。Claude Code の履歴の sessionId は秘密ではないが、名前と形からは Web のセッションの id と見分けられない。見たいときは `mask secrets` を書かない本で読む。**別名で見せる式は、列を渡すものだけ追う**: `left(password, 3)`・`password + ""` は追わない（`mask secrets` は「秘密に見えるもの」を隠す決まりで、保証は `mask COLUMN`: これは `GivesMasked` が式をたどる）。
+- 読み手の本: SR227 が「10,428 rows … in the columns 'sessionId' (10,428), 'display' (1)」になる。ページの数と主張 4 つは変わらない。
+
+**2. `: datetime unixms` の列を対が時刻と見ない（直した）**
+
+- `pair crashEpisodes from crashed` / `run began to ended gap 1h` に SR110「a pair holds the times of its rows: say the column … (… no column is typed `: datetime`)」。表には `col timestamp : datetime unixms` がある。`BookParser` の `TimeSaid` が型の文字を `== "datetime"` で比べていて、書き方つきの型（`datetime unixms`、`datetime "M/d/yyyy h:mm:ss tt"`: §11.165・§11.286）が外れていた。`datetime` で始まる型を時刻の列に。読み手は feedback の 4 で「手引きに無い」と書いたが、手引きのとおり（`time` は要らない）にするのが直し。
+- `after`・`before`・全体の overview は実行時の `TimeOf` で見ていて、前から動いていた（対だけが読むときの文字で見る）。
+
+**3. 点なしの小節の番号 `4.1 …`（直した。3 回目）**
+
+- `## 4. …` の下の段落を `4.1 秘密が…`・`4.2 Soro の…` と始めて SR268（`4.1`・`4.2` は打った数）。読み手は箇条書きに直して番号を捨てた。小節の番号は r134（§11.519: `### 4.1 `）、r145（§11.532: `**4.1. …**`）に続く 3 回目で、毎回別の形。§11.532 は「点は要る」とした（`**2.5 秒**` は数）。
+- 点なしでも節の番号と言える条件を足した（`SectionWithin`）: 行の頭の `N.M`（強調の印があってもよい）で、**そのページに、それより上に、中にある節 `N` と 1 つ前の小節（`M` が 1 でなければ `N.(M-1)`）がある**。`2.5 秒が最長` で始まる行は、ページに 2.4 までの小節が無い限り数のまま。節になった番号は、今までどおりページのどこで言っても黙る。
+- 箇条の頭（`- 4.1 …`）は足していない（出ていない）。
+
+**4. 字の幅だけ違う `old`（直した）**
+
+- `soro_proposeBook` の edits の `old` に `行、４ 種類。`（全角の ４）を写し、「`old` is not in the book」だけが返った。`PartsAt`（どこまで合うか）は 8 字に満たない一致を言わないので、短い `old` には何も言わなかった。
+- `BookWriter.OtherLetters`: 本と `old` を 1 字ずつ NFKC にして探し、見つかれば、行と、最初に違う 2 つの字を番号つきで言う（実物で: 「It is at line 29 but for how a letter is written: `old` has `１` (U+FF11) where the book has `1` (U+0031). Copy it from the book.」）。黙って当てはしない（本の字と違う `old` を通すと、何を変えたかが読み手に見えない）。
+
+**5. 開いているプログラムの問い合わせが、忙しい機械で何も尋ねない（検査で見つけて直した）**
+
+- この回の全テスト（Debug）で `OneHundredFortiethTimeTests.A_folder_says_who_holds_its_files_open_now` が 1 度落ちた: 片方を別のプログラムが開いている 2 ファイルのフォルダに「Whether a program holds files of this folder open now was asked of the … files last written, and none of them is held」（持つ者なし、尋ねなかったファイルあり）。§11.531 の `HeldOpen.Within` は尋ね手をスレッドプールに任せ（`Task.Run`）、時計は呼んだ時から進む: プールが塞がっていると、3 秒の間に 1 人も始まらず、何も尋ねずに終わる。**製品でも起きる形**（計算で全部の芯が埋まった言語サーバー・MCP サーバー）。
+- 呼んだスレッドが最初の尋ね手になり、ほかは自分のスレッド（プールでない）。最初の 4 ファイルは、時計にかかわらず必ず尋ねられる。
+
+**直していないこと（集めるだけ）**
+
+- `date - date + 1` の SR303（`.days` を言う。文で直った。§11.526 の `days(…)` と同じ類）、`find` の `{}` が 2 つ（文で直った）。手引きへの望み 2 つのうち `time` は 2 で要らなくなり、`.days` は文で直っている。`tasks:logs` は上限の 2 字手前のままで、足さない。
+- `has "リング"` が片仮名の語の一部に当たる（`has` は部分の一致。数字の端の決まり SR331 のようなものは、語の切れ目のない日本語には作れない）。答えには響いていない。
+- 黙って違う答えの 1 件（`has "あなた"` が別の話の行に当たった）: 読み手の条件。読み手は目で数えて気づき、`at` で行を読んで直した。
+- SR283（`byKind where kind != "other"` を 2 度）を直さなかった: 注のまま。
+- 道具の説明の「never shown」: 列の説明の「N cells are not number: '値'」の見本は、名前が秘密と言わない列では `WithoutSecrets` を通っていない（形に当たる文字が数の列の外れ値に出ることは考えにくいが、通していない）。
+
+**検査**: `OneHundredFortySixthTimeTests` 29 件（対の時刻 3、小節の番号 6、`old` の字 1、mask 19: 問いの形 7 つで値が出ない、隠さないものとピボット、名前と値の判定 10、inspect と `DB_PASSWORD=`）。mask と対と小節と `old` の検査は、直す前の振る舞いを実物で見てから書いた（直す前の版で検査が落ちることは、新しい名前を使うものは見ていない）。実物（`soro-dev`）: 読み手の本の写しから `time timestamp` を外し `4.1`・`4.2` に戻して、SR110・SR268 なし・主張 4 つとも成り立つ。全角の `１` の `old` に行と字。`password`・`api_key`・`sessionId` の列の小さな JSON・CSV の本で、表・問い・`at`・inspect のどれにも値が出ない。
+

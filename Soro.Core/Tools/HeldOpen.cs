@@ -83,8 +83,19 @@ public static class HeldOpen
                 some = (int)Math.Clamp(Math.Min(250, left) / each, 1, 500);
             }
         }
-        var askers = Enumerable.Range(0, Math.Min(Askers, files.Count)).Select(_ => Task.Run(Ask)).ToArray();
-        Task.WaitAll(askers);
+        // (This thread asks first, and the others are threads of their own: given to the pool, on a machine at work none
+        // of them began within the time, and of a folder of two files, one of them held, nothing was asked: "none of
+        // them is held … the other 2 were not asked of". The test of it failed in a run of all the tests. DESIGN.md §11.533.)
+        Exception? failed = null;
+        var others = Enumerable.Range(0, Math.Min(Askers, files.Count) - 1).Select(_ =>
+        {
+            var asker = new Thread(() => { try { Ask(); } catch (Exception e) { lock (found) failed ??= e; } }) { IsBackground = true, Name = "soro: who holds files open" };
+            asker.Start();
+            return asker;
+        }).ToArray();
+        Ask();
+        foreach (var asker in others) asker.Join();
+        if (failed != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failed).Throw();
         return (found, files.Count - next);
     }
 

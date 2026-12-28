@@ -16,7 +16,9 @@ public sealed partial class Workbook
     [
         ("a JWT", new Regex(@"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}", RegexOptions.CultureInvariant)),
         ("a Bearer token", new Regex(@"\bBearer\s+[A-Za-z0-9._~+/=-]{16,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
-        ("a password or key written out", new Regex(@"\b(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret)\b[""']?\s*[:=]\s*[""']?[^\s""'&,;]{4,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
+        // (After a name it ends, `DB_PASSWORD=…`, `user_password: …`: a word begins after a `_` too, which `\b` does
+        // not see. DESIGN.md §11.533.)
+        ("a password or key written out", new Regex(@"(?<![A-Za-z0-9])(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?token|client[_-]?secret)\b[""']?\s*[:=]\s*[""']?[^\s""'&,;]{4,}", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)),
         // (A token or a signature in an address or a setting, `?token=…`, `&sig=…` of a shared access signature,
         // `refresh_token: …`: by a name that is often no secret (`token: expired`), so only what is long and holds a
         // digit. The key of a storage account or a service bus in a connection string. DESIGN.md §11.274.)
@@ -41,8 +43,75 @@ public sealed partial class Workbook
     public static string WithoutSecrets(string text)
     {
         if (text.Length < 16 || !HasSecretWord(text)) return text;
-        foreach (var (_, rx) in SecretShapes) text = rx.Replace(text, m => (m.Value.Length > 6 && char.IsLetter(m.Value[0]) && m.Value.IndexOfAny([' ', '=', ':']) is > 0 and var cut ? m.Value[..(cut + 1)].TrimEnd() + " " : "") + "‹secret›");
+        foreach (var (_, rx) in SecretShapes)
+            text = rx.Replace(text, m =>
+                // (A value in quotes keeps the one that opens it, as it keeps the one that closes it, which is no part of
+                // what was found: `"sessionId": ‹secret›"` was shown of a row of JSON. DESIGN.md §11.533.)
+                QuotedValue().Match(m.Value) is { Success: true } quoted ? quoted.Value + Secret
+                : (m.Value.Length > 6 && char.IsLetter(m.Value[0]) && m.Value.IndexOfAny([' ', '=', ':']) is > 0 and var cut ? m.Value[..(cut + 1)].TrimEnd() + " " : "") + Secret);
         return text;
+    }
+
+    /// <summary>
+    /// The kind of secret a text is by the name it stands under, a column of a table or a key (`password`, `api_key`,
+    /// `sessionId`, `user_password`): what the two are found as where a line writes them together, `password=…`. Null:
+    /// the name says none, or the text is none under it (too short; of a token, with no figure). In a line of text and
+    /// in a file of one object the secret of `"password": "…"` was hidden, and in a table of rows of JSON or of a CSV
+    /// file, the name a column and the value a cell apart from it, it was shown, by the table and by what describes the
+    /// file, and no finding counted it. Soro-Lab r146, DESIGN.md §11.533.
+    /// </summary>
+    public static string? SecretNamed(string? name, string text)
+    {
+        if (name == null || text.Length < 4 || text.Length > 4096 || SecretName(name) is not { } key) return null;
+        // (What `secret(…)` gives, the kind of one, is none: `col secret = secret(message)`.)
+        foreach (var (kind, _) in SecretShapes) if (text == kind) return null;
+        return SecretIn($"{key}={BetweenSigns().Replace(text, "_")}");
+    }
+
+    [GeneratedRegex(@"[\s""'&,;]")]
+    private static partial Regex BetweenSigns();
+
+    // The name of a secret found, as far as the quote that opens its value: `password":"`, `token = '`.
+    [GeneratedRegex(@"^[A-Za-z][A-Za-z0-9_\-]*[""']?\s*[:=]\s*[""']")]
+    private static partial Regex QuotedValue();
+
+    [GeneratedRegex(@"[^\p{L}\p{Nd}]+|(?<=[\p{Ll}\p{Nd}])(?=\p{Lu})")]
+    private static partial Regex BetweenWords();
+
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> SecretNames = new(StringComparer.Ordinal);
+
+    // The name as a line would write it for its value to be a secret: its last words, `password` of `userPassword`,
+    // `sessionid` of `session_id`. Null: it says none (`passwordChanges`, `note`).
+    static string? SecretName(string name) => SecretNames.GetOrAdd(name, static name =>
+    {
+        var words = BetweenWords().Split(name).Where(w => w.Length > 0).ToArray();
+        const string Long = "Aa1Aa1Aa1Aa1Aa1Aa1Aa1";
+        for (int from = 0; from < words.Length; from++)
+            foreach (string between in (string[])["_", ""])
+                if (string.Join(between, words[from..]) is var said && SecretIn($"{said}={Long}") != null) return said;
+        return null;
+    });
+
+    /// <summary>The text as it is shown under a name: hidden whole where the name makes it a secret, else without what looks like one in it.</summary>
+    public static string WithoutSecrets(string text, string? name) => SecretNamed(name, text) != null ? Secret : WithoutSecrets(text);
+
+    // The name a formula's value stands under: the column it ends in (`heavy.sessionId`, `first(users).password`), or the
+    // one a function hands on of (`max(users.password)`). Null: it says none.
+    static string? NameSaid(Expr? formula) => formula switch
+    {
+        PathExpr { Segs: [.., NameSeg last] } => last.Name,
+        MemberExpr { Names: [.., var last] } => last,
+        CallExpr { Name: "first" or "last" or "min" or "max" or "list" or "listDistinct" or "trim" or "lower" or "upper" or "text", Arg: { } of } => NameSaid(of),
+        CallExpr { Name: "first" or "last" or "min" or "max" or "list" or "listDistinct" or "trim" or "lower" or "upper" or "text", Args: [var of, ..] } => NameSaid(of),
+        _ => null,
+    };
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> _secretNamesSaid = new(StringComparer.Ordinal);
+
+    string? NameSaid(string? formula)
+    {
+        if (string.IsNullOrWhiteSpace(formula)) return null;
+        return _secretNamesSaid.GetOrAdd(formula, static text => { try { return NameSaid(ExprParser.Parse(text).Root); } catch (SyntaxException) { return null; } });
     }
 
     /// <summary>
@@ -169,6 +238,13 @@ public sealed partial class Workbook
         for (int c = 0; c < raw.Count; c++)
         {
             var text = raw[c].Raw![r];
+            // (By the name of its column, a cell that alone looks like none: SecretNamed.)
+            if (text.Length >= 4 && SecretName(raw[c].Name) != null && SecretNamed(raw[c].Name, text) is { } named)
+            {
+                kind ??= named;
+                each[c]++;
+                continue;
+            }
             if (text.Length < 16) continue;
             string? found = HasSecretWord(text) ? SecretIn(text) : null;
             if (found == null && IsCut(text) && CutAt(new TextValue(text), t, r) is TextValue && Whole(text) is var whole && !ReferenceEquals(whole, text) && HasSecretWord(whole))
@@ -243,7 +319,10 @@ public sealed partial class Workbook
     public string Exported(TableData t, Value v, Column c, string written)
     {
         if (written.Length > 0 && v is not ErrorValue && (Masks(t, c) || v is TextValue && GivesMasked(t, c))) return Masked;
-        return MaskOf(t).Secrets ? WithoutSecrets(written) : written;
+        if (!MaskOf(t).Secrets) return written;
+        // (Under a name that says what it is, the cell whole: SecretNamed.)
+        // (And under the name of the column its formula hands on: `col p = password`, `show p = first(users).password`.)
+        return v is not ErrorValue && (SecretNamed(c.Name, written) ?? SecretNamed(c.OfName, written) ?? SecretNamed(NameSaid((c.Decl?.Formula ?? c.Shows ?? t.Decl.PivotRowsMade.FirstOrDefault(made => (made.As ?? made.Name) == c.Name)?.Formula)?.Root), written)) != null ? Secret : WithoutSecrets(written);
     }
 
     /// <summary>
@@ -280,7 +359,7 @@ public sealed partial class Workbook
     {
         if (value.Length == 0) return null;
         if (Masks(t, c) || GivesMasked(t, c)) return Masked;
-        return MaskOf(t).Secrets && WithoutSecrets(value) is var shown && shown != value ? shown : null;
+        return MaskOf(t).Secrets && WithoutSecrets(value, SecretName(c.Name) != null ? c.Name : c.OfName) is var shown && shown != value ? shown : null;
     }
 
     /// <summary>
@@ -294,7 +373,8 @@ public sealed partial class Workbook
         if (v is RowValue row && Of(row) is { } rows && MaskOf(rows).Columns.Count > 0) return LabelShown(rows, row.Row);
         // (A value the book says the digits of, `sig g 3`, by its name. DESIGN.md §11.202.)
         var text = of != null && Decl.Digits.Count > 0 && Decl.Digits.GetValueOrDefault(of.Trim()) is { } digits && WithDigits(v, digits) is { } with ? with : Format(v);
-        return text.Length > 0 && v is not ErrorValue && of != null && ReadsMasked(of, v, t) ? Masked : Hidden(text);
+        if (text.Length > 0 && v is not ErrorValue && of != null && ReadsMasked(of, v, t)) return Masked;
+        return HidesSecrets && v is not ErrorValue ? WithoutSecrets(text, NameSaid(of)) : Hidden(text);
     }
 
     /// <summary>A text said of the book, without what looks like a secret in it when the book masks secrets.</summary>
@@ -313,7 +393,7 @@ public sealed partial class Workbook
 
     // A row's name as it is shown: its key, with what the table masks hidden.
     internal string LabelShown(TableData t, int row) =>
-        KeysOf(t).Count == 0 ? PlaceName(t, row) ?? RowLabel(t, row) : string.Join(", ", t.Keys.Select(k => Masks(t, k) ? Masked : MaskOf(t).Secrets ? WithoutSecrets(KeyText(Read(t, row, k))) : KeyText(Read(t, row, k))));
+        KeysOf(t).Count == 0 ? PlaceName(t, row) ?? RowLabel(t, row) : string.Join(", ", t.Keys.Select(k => Masks(t, k) ? Masked : MaskOf(t).Secrets ? WithoutSecrets(KeyText(Read(t, row, k)), k.Name) : KeyText(Read(t, row, k))));
 
     // What a cell's error says of its row, without what the row holds in a column the table masks: an error quotes the
     // value it could not read (`'pin-4711-pin' is not a number` of `number(pin)`), whatever the formula gives. (2nd code

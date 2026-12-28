@@ -1185,7 +1185,7 @@ public sealed partial class Workbook
             foreach (var column in of.Columns)
                 if (GetCell(of, placed.Row, column) is var v && v is not EmptyValue)
                     whole.Append("  ").Append(column.Name).Append(": ")
-                        .Append((masked.Contains(column.Name) ? Masked : secrets ? WithoutSecrets(Format(v)) : Format(v)).Replace("\n", "\n    ")).Append('\n');
+                        .Append((masked.Contains(column.Name) ? Masked : secrets ? WithoutSecrets(Format(v), column.Name) : Format(v)).Replace("\n", "\n    ")).Append('\n');
             return whole.ToString().TrimEnd();
         }
         // (A row begins at a line the table reading the file reads as one; a file read so by none: its rows are a line each.)
@@ -1943,7 +1943,7 @@ public sealed partial class Workbook
     string Told(TableData t, string formula, Value v)
     {
         var (secrets, _) = MaskOf(t);
-        return v is ErrorValue e ? "#" + e.Code : ReadsMasked(formula, v, t) ? Masked : secrets ? WithoutSecrets(Format(v)) : Format(v);
+        return v is ErrorValue e ? "#" + e.Code : ReadsMasked(formula, v, t) ? Masked : secrets ? WithoutSecrets(Format(v), NameSaid(formula)) : Format(v);
     }
 
     // The columns `show` names of a table, in that order (`TABLE show A, B`, of a list of rows, about a moment, about the
@@ -2476,6 +2476,22 @@ public sealed partial class Workbook
     [GeneratedRegex(@"^\s*(?:#+\s*)?(?:\*{1,3}|_{1,3})?(?<n>\d{1,2}(?:\.\d{1,2})*)[.)](?:\*{1,3}|_{1,3})?\s|^\s*#+\s*(?<n>\d{1,2}(?:\.\d{1,2})+)\s")]
     private static partial Regex SectionNumbered();
 
+    // The number of a section within one at the start of its line with no full stop and no `#`, `4.1 …`, `**4.1 …**`:
+    // so written, `2.5 s` is a number too. It is a section's where the page, above it, has the section it is within
+    // (`4.`) and the one before it (`4.1`, of `4.2`): then it is one of the page's own, wherever the page says it.
+    // (`4.1 …` and `4.2 …` under `## 4. …` were numbers typed, and were made a list without them; the third reading that
+    // numbered its sections so. Soro-Lab r146, DESIGN.md §11.533.)
+    [GeneratedRegex(@"^\s*(?:\*{1,3}|_{1,3})?(?<n>\d{1,2}(?:\.\d{1,2})+)(?:\*{1,3}|_{1,3})?\s")]
+    private static partial Regex SectionWithinWritten();
+
+    static string? SectionWithin(string line, HashSet<string> sections)
+    {
+        if (SectionWithinWritten().Match(line) is not { Success: true } m) return null;
+        string n = m.Groups["n"].Value, of = n[..n.LastIndexOf('.')];
+        int last = int.Parse(n[(of.Length + 1)..], System.Globalization.CultureInfo.InvariantCulture);
+        return sections.Contains(of) && (last == 1 || sections.Contains(FormattableString.Invariant($"{of}.{last - 1}"))) ? n : null;
+    }
+
     // The number a text ends with, with its full stop: `… of 2.`.
     [GeneratedRegex(@"(?<![\p{Nd}.,:/_\-])(?<n>\d{1,2})\.$")]
     private static partial Regex EndsInNumber();
@@ -2651,6 +2667,7 @@ public sealed partial class Workbook
                 foreach (var line in text.Text.Split('\n'))
                     if (line.TrimStart().StartsWith("```", StringComparison.Ordinal) || line.TrimStart().StartsWith("~~~", StringComparison.Ordinal)) code = !code;
                     else if (!code && SectionNumbered().Match(line) is { Success: true } numbered) sections.Add(numbered.Groups["n"].Value);
+                    else if (!code && SectionWithin(line, sections) is { } within) sections.Add(within);
             }
             bool NamesASection(string upTo) => EndsInNumber().Match(upTo) is { Success: true } m && sections.Contains(m.Groups["n"].Value);
             // (How many numbered sections the page has, `1.` to `4.`, said before the first of them, "下の 4 種類": of the
@@ -4559,10 +4576,12 @@ public sealed partial class Workbook
         int shown = Math.Min(results.Count, top ?? maxRows);
         var (secrets, masked) = MaskOf(table);
         // (For a text that quotes it: a time and a length of time as the text says them. See Saying.)
-        string Cell(Value v) => v is ErrorValue e ? "#" + e.Code : into != null && Saying(v) is { } said ? said : secrets ? WithoutSecrets(Format(v)) : Format(v);
+        // (Under the name it is shown by, or the column its formula ends in: SecretNamed.)
+        string Cell(Value v, string name, string formula) => v is ErrorValue e ? "#" + e.Code : into != null && Saying(v) is { } said ? said
+            : secrets ? WithoutSecrets(Format(v), SecretName(name) != null ? name : NameSaid(formula)) : Format(v);
         var grid = new List<string[]>();
         grid.Add([.. keyed.Select(k => k.Name), .. columns.Select(c => c.Name)]);
-        foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? Masked : Cell(x)), .. v.Select((x, i) => ReadsMasked(columns[i].Formula.Text, x, table) ? Masked : Cell(x))]);
+        foreach (var (k, v) in results.Take(shown)) grid.Add([.. k.Select((x, i) => masked.Contains(keyed[i].Formula.Text) ? Masked : Cell(x, keyed[i].Name, keyed[i].Formula.Text)), .. v.Select((x, i) => ReadsMasked(columns[i].Formula.Text, x, table) ? Masked : Cell(x, columns[i].Name, columns[i].Formula.Text))]);
         var right = Enumerable.Range(0, grid[0].Length).Select(c => results.Take(shown).Select(r => c < keyed.Count ? r.Keys[c] : r.Values[c - keyed.Count]).FirstOrDefault(x => x is not EmptyValue) is NumberValue or SpanValue).ToArray();
         // (A column that says how long its cells are, `型 = left(shape(内容), 160)`, is shown so long.)
         var wide = keyed.Select(k => TextReport.MostWidth(k.Formula)).Concat(columns.Select(c => TextReport.MostWidth(c.Formula))).ToArray();
@@ -4617,7 +4636,7 @@ public sealed partial class Workbook
                 return right[c] ? pad + flat : flat + pad;
             })).TrimEnd());
         if (top == null && shown < results.Count) sb.AppendLine($"  … {results.Count - shown:#,0} more groups");
-        Mistakes(sb, results.Take(shown).SelectMany(r => r.Values.Select((v, i) => (columns[i].Name, string.Join(", ", r.Keys.Select((k, at) => masked.Contains(keyed[at].Formula.Text) ? Masked : Cell(k))), v))));
+        Mistakes(sb, results.Take(shown).SelectMany(r => r.Values.Select((v, i) => (columns[i].Name, string.Join(", ", r.Keys.Select((k, at) => masked.Contains(keyed[at].Formula.Text) ? Masked : Cell(k, keyed[at].Name, keyed[at].Formula.Text))), v))));
         // (The same, as a pivot of the book: to keep what the question found, written as the book writes it. DESIGN.md §11.105.)
         // (Of the rows about moments: the pivot's `where` ends with the `around` as the question says it, as any `where`
         // may. It was a table of those rows with `around` a line under it, and a pivot of that table: a pivot's `where`

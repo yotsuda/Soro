@@ -1688,7 +1688,7 @@ public static partial class Inspector
             if (data.Count >= 200 && !families.ContainsKey(c) && Lexer.IsName(header[c]))
             {
                 int n = data.Count(r => c < r.Length && r[c].Trim().Length > 0);
-                if (n * 100 < data.Count && !data.Any(r => c < r.Length && Workbook.SecretIn(r[c].Trim()) != null))
+                if (n * 100 < data.Count && !data.Any(r => c < r.Length && (Workbook.SecretIn(r[c].Trim()) ?? Workbook.SecretNamed(header[c], r[c].Trim())) != null))
                 {
                     rare.Add(header[c]);
                     if (n > 0) partly.Add(c);
@@ -1711,9 +1711,9 @@ public static partial class Inspector
                 foreach (int first in family.GroupBy(i => Numberless(header[i])).Select(g => g.First()))
                 {
                     var held = data.Where(r => first < r.Length && r[first].Trim().Length > 0).Select(r => r[first].Trim()).ToList();
-                    sb.AppendLine($"  {header[first]}: {held.GroupBy(KindOf).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}, {held.Count:N0} filled" + (held.Count > 0 ? $", like: {Short(held[0])}" : ""));
+                    sb.AppendLine($"  {header[first]}: {held.GroupBy(KindOf).OrderByDescending(g => g.Count()).FirstOrDefault()?.Key ?? "empty"}, {held.Count:N0} filled" + (held.Count > 0 ? $", like: {Short(Workbook.WithoutSecrets(held[0], header[first]))}" : ""));
                 }
-                var secrets = family.SelectMany(i => data.Select((r, n) => (Column: i, Line: lineOf[n], Kind: i < r.Length ? Workbook.SecretIn(r[i].Trim()) : null))).Where(x => x.Kind != null).ToList();
+                var secrets = family.SelectMany(i => data.Select((r, n) => (Column: i, Line: lineOf[n], Kind: i < r.Length ? Workbook.SecretIn(r[i].Trim()) ?? Workbook.SecretNamed(header[i], r[i].Trim()) : null))).Where(x => x.Kind != null).ToList();
                 if (secrets.Count > 0) sb.AppendLine($"  ! {secrets.Count} cells seem to hold {secrets[0].Kind} (the first: {header[secrets[0].Column]}, line {secrets[0].Line}): keep them out of what is shown with `mask secrets` under the table, and tell the user");
                 string stem = names[0];
                 foreach (var one in names) { int n = 0; while (n < Math.Min(stem.Length, one.Length) && stem[n] == one[n]) n++; stem = stem[..n]; }
@@ -1729,6 +1729,18 @@ public static partial class Inspector
             var filled = cells.Where(x => x.Text.Length > 0).ToList();
             int empty = cells.Count - filled.Count;
             var distinct = filled.Select(x => x.Text).Distinct().ToList();
+
+            // (A column whose name makes its cells secrets, `password`, `api_key`, `sessionId`: said by its name, how
+            // many and where, and nothing of what it holds: no value, no range, and no part in what is drafted of the
+            // rows. Its passwords were listed as its values. Soro-Lab r146, DESIGN.md §11.533.)
+            var byName = filled.Select(x => (x.Line, Kind: Workbook.SecretNamed(header[c], x.Text))).Where(x => x.Kind != null).ToList();
+            if (byName.Count > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine($"{header[c]}: text{(empty > 0 ? $", {empty:N0} empty" : "")}{(distinct.Count == filled.Count && empty == 0 && data.Count > 1 ? ", all different" : $", {distinct.Count:N0} different")}");
+                sb.AppendLine($"  ! {byName.Count:N0} cells seem to hold {byName[0].Kind}, by the name of the column (the first: line {byName[0].Line}): not shown here; keep them out of what is shown with `mask secrets` (or `mask {header[c]}`) under the table, and tell the user");
+                continue;
+            }
 
             var kinds = filled.GroupBy(x => KindOf(x.Text)).OrderByDescending(g => g.Count()).ToList();
             var main = kinds.Count == 0 ? "text" : kinds[0].Key;
@@ -1819,7 +1831,7 @@ public static partial class Inspector
                     if (d == c) continue;
                     var of = shapes.Where((_, i) => has[i]).Distinct().ToList();
                     if (of.Count > 3 || shapes.Where((_, i) => !has[i]).Any(of.Contains)) continue;
-                    var like = of.Select(s => data[Array.FindIndex(shapes, x => x == s)][d].Trim()).Select(t => $"\"{Workbook.WithoutSecrets(t)}\"");
+                    var like = of.Select(s => data[Array.FindIndex(shapes, x => x == s)][d].Trim()).Select(t => $"\"{Workbook.WithoutSecrets(t, header[d])}\"");
                     sb.AppendLine($"  filled on the rows whose {header[d]} is like {string.Join(" or ", like)} ({filled.Count} of {data.Count}), and on no other: those rows are `where {header[c]} is not empty`, in whatever language the {header[d]} is written");
                     break;
                 }

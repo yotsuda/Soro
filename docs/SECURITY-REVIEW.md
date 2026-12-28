@@ -164,9 +164,12 @@ Only when an AI client is connected to `soro-mcp`. Each tool returns text into t
 
 To keep values out of all of these, a book says `mask COLUMN` (that column's values are shown as
 `‹masked›`) or `mask secrets` (what looks like a secret, such as a JWT, `Bearer …`, `password=…` or an
-AWS key, is shown as `‹secret›`). Masked is what is shown: the report, every tool's answer, findings,
-the preview. What is calculated and **what is exported to a file** read the data as it is, so an
-exported workbook or page holds the values (it is written to a file, not returned to the AI).
+AWS key, is shown as `‹secret›`; and the whole of a cell whose column is named as one, `password`,
+`api_key`, `token`, `sessionId`, by the last words of the name). Masked is what is shown: the report,
+every tool's answer, findings, the preview; and what is written out, a table as CSV or a workbook,
+which then holds values and no formulas. What is calculated reads the data as it is.
+`soro_inspectFile`, which is asked before any book says `mask`, shows no value of a column named as a
+secret.
 
 ### A record of what reached an AI
 

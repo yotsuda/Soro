@@ -505,7 +505,7 @@ public static class JsonRows
         // at a text would find it: `mask secrets`, SR227, what an inspection shows. Hidden as it is read. One that says so
         // itself, `Server=…;Password=…`, is found there as in any text.)
         static string Safe(string key, string value) =>
-            value.Length > 0 && Workbook.SecretIn(value) == null && Workbook.SecretIn($"{key}: \"{value}\"") != null ? Hidden : value;
+            value.Length > 0 && Workbook.SecretIn(value) == null && (Workbook.SecretIn($"{key}: \"{value}\"") ?? Workbook.SecretNamed(key, value)) != null ? Hidden : value;
     }
 
     static InvalidDataException Unreadable(string path, JsonException e) =>
