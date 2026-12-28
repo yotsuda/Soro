@@ -47,6 +47,14 @@ to the GitHub Release as it is.
   under a subset only where no other line of the table, as far in as the subset or less, stands between them. And a
   `col` beside a subset of a subset, which was taken as a column of the table without a word, is refused as one
   straight under a subset is.
+- `[books]` `[mcp]` **A file that may not be opened** (one only an administrator reads, one a program holds for itself).
+  A table of the files themselves, `each file` under it, has a row for such a file as for any: it opens none. It was
+  refused with the words of an exception ("Access to the path '…' is denied.") and no line, where a file was named
+  whole. A table that reads such a file says so at its line (SR223: which files, why, and what to write to go on
+  without them), reads the rest, and is tried again whenever the book is asked for; it ended the book the same way.
+  **An answer that changes**: a pattern that found such a file read none of the files its folder lists after it, with
+  nothing said; they are read now, and the one that is not is said. And `soro_inspectFile`, where it names the files
+  of a folder that could not be opened, says the table that counts them.
 
 ## 0.4.0
 

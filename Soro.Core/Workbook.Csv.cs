@@ -333,7 +333,12 @@ public sealed partial class Workbook
         if (!file.Exists || file.Length < 16) return null;
         if (_databases.TryGetValue(file.FullName, out var known) && known.Length == file.Length && known.Written == file.LastWriteTimeUtc) return known.Kind;
         Span<byte> head = stackalloc byte[64];
-        using (var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1)) stream.ReadAtLeast(head, 64, throwOnEndOfStream: false);
+        // (A file that may not be opened is no database Soro reads, and is not kept as none: it may be opened later. Asked
+        // of a file a table names, this threw, and a table of the files themselves, `each file`, which opens none, was
+        // refused with the words of the exception; of a file a pattern finds, the folder's listing ended there with
+        // nothing said, GlobFiles. Soro-Lab r143, DESIGN.md §11.530.)
+        try { using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); stream.ReadAtLeast(head, 64, throwOnEndOfStream: false); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         // (LiteDB writes its name into its first page: a `.db` of it was read as a text of columns at fixed places. LiteDB 5
         // writes it 32 bytes in, LiteDB 4 25: Soro reads only the first. DESIGN.md §11.317.)
         var kind = head[..16].SequenceEqual("SQLite format 3\0"u8) ? "SQLite" : head.IndexOf("** This is a LiteDB file **"u8) is var at and >= 0 ? (at == 25 ? "LiteDB 4" : "LiteDB") : null;
@@ -738,6 +743,7 @@ public sealed partial class Workbook
                 told((int)(at * 1000 / Math.Max(of, 1)), 1000, $"{t.Name}: reading {name} ({at / 1048576.0:#,0} of {of / 1048576.0:#,0} MB)"));
             try { trees[0] = Read(files[0], along); OfJson(t, files[0], files); }
             catch (InvalidDataException e) { unread[0] = e; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && Unopened(files[0]) != null) { unread[0] = e; }
         }
         else
         {
@@ -773,10 +779,25 @@ public sealed partial class Workbook
                 + (t.PartAlias != null || t.Decl.Parts.Count > 0
                     ? $"read {(text.Count == 1 ? "it" : "them")} in a table of {(text.Count == 1 ? "its" : "their")} own with `pattern` under it (soro_inspectFile gives one), and name that table among the sources: from {t.Name}, …"
                     : "write `pattern` under the table, its named groups the columns (soro_inspectFile gives one)"), t.Decl.At, t.Name);
+        // A file that may not be opened (one only an administrator reads, one a program holds for itself): said at the
+        // table, with what to do, and the rest of its files are read. (It ended the book with the words of the exception,
+        // "Access to the path '…' is denied.", and no line to look at. Soro-Lab r143, DESIGN.md §11.530.)
+        var closed = new int[files.Length].Select((_, i) => unread[i] is IOException or UnauthorizedAccessException ? Unopened(files[i]) : null).ToArray();
+        foreach (var why in closed.OfType<string>().Distinct())
+        {
+            var those = Enumerable.Range(0, files.Length).Where(i => closed[i] == why).Select(i => Path.GetFileName(Packed.Shown(files[i]))).ToList();
+            bool one = those.Count == 1;
+            Error("SR223", $"{(one ? those[0] : $"{those.Count:#,0} of the files ({those[0]}, …)")} could not be opened ({why}): none of {(one ? "its" : "their")} rows are in '{t.Name}'. "
+                + (why == Denied ? $"To read {(one ? "it" : "them")}, run as one who may (an administrator), or copy {(one ? "it" : "them")} out; to" : "To")
+                + $" go on without {(one ? "it" : "them")}, "
+                + (parts.Any(p => p.Contains('*') || p.Contains('?')) ? $"`except {string.Join(", ", those.Take(6).Select(Lexer.Literal))}{(those.Count > 6 ? ", …" : "")}` after the files of `from`" : $"leave {(one ? "it" : "them")} out of `from`")
+                + $", and say in the page that {(one ? "it was" : "they were")} not read; how many such files there are, a table of them with `each file` under it says, which opens none", t.Decl.At, t.Name);
+        }
         // (The same said of several files, once: `each` of a column none of 428 has. DESIGN.md §11.240.)
         var said = new HashSet<string>();
         for (int i = 0; i < unread.Length; i++)
-            if (unread[i] is InvalidDataException && !text.Contains(i)) { if (said.Add(unread[i]!.Message)) Error("SR223", unread[i]!.Message, t.Decl.At, t.Name); }
+            if (closed[i] != null) { }
+            else if (unread[i] is InvalidDataException && !text.Contains(i)) { if (said.Add(unread[i]!.Message)) Error("SR223", unread[i]!.Message, t.Decl.At, t.Name); }
             else if (unread[i] is { } e && e is not InvalidDataException) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(e);
             // (A file read as one line, its header alone, may be one whose lines end in CR alone: said, not read so without a
             // word. Only such a file is looked at again.)
@@ -795,7 +816,9 @@ public sealed partial class Workbook
         var green = new Green([.. t.Decl.Shape, .. files, .. trees]);
         // (What it read, as it was, is part of what they come to: taken, they are of what the version before read.)
         t.Rows = Kept(new RowsKey(t.Key!), green) ?? Make(new RowsKey(t.Key!), green, () => FileRowsOf(t, files, trees, new ReadFiles(
-            [.. files.Select(f => (File: f, Info: Listed(f))).Where(f => f.Info.Exists).Select(f => (f.File, f.Info.Length, f.Info.LastWriteTimeUtc))], listings)));
+            // (One that could not be opened, as of no length it can have: it is tried again whenever the book is asked for,
+            // for who may open it, and who holds it, changes with nothing written to it.)
+            [.. files.Select((f, i) => (File: f, Info: Listed(f), Closed: closed[i] != null)).Where(f => f.Info.Exists).Select(f => (f.File, f.Closed ? -1 : f.Info.Length, f.Info.LastWriteTimeUtc))], listings)));
         var rows = (FileRows)t.Rows.Made!;
         if (rows.Header == null) return;
         t.RowCount = rows.Count;
@@ -826,6 +849,16 @@ public sealed partial class Workbook
             if (t.Outlined && !Spoken(rows.Header[k]) && _spoken?.Contains(rows.Header[k]) != true) t.Aside.Add(k);
         }
     }
+
+    // Why a file cannot be opened to be read, as one that reads it opens it; null: it can (what went wrong reading it is
+    // something else, and is thrown as it is).
+    internal static string? Unopened(string file)
+    {
+        try { using var opened = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1); return null; }
+        catch (UnauthorizedAccessException) { return Denied; }
+        catch (IOException e) { return e is FileNotFoundException or DirectoryNotFoundException ? "gone" : "in use, or not to be opened"; }
+    }
+    internal const string Denied = "access denied";
 
     // Whether the book, or a book it uses, says the name (be it part of another word).
     bool Spoken(string name) =>

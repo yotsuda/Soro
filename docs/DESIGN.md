@@ -17460,3 +17460,39 @@ Lab の `trials/r142_20261228`。`C:\Program Files (x86)\Steam\logs`（44 万行
 
 **検査**: `OneHundredFortySecondTimeTests` 3 件（本の所見の全文と、勧める 2 つの書き方がそのまま通ること、同じ文は 1 度、次の版でも 1 度; 問いの答えの前、`not has`・`has any`・頭が数の探し文字・1 行だけ; 見つかる数・どこにも無い数・端が数でない文字・数の全体には言わない）。実物（`soro-dev`、r142 の本の `gameCrash` を読み手が最初に書いた条件に戻した写し）: 本は 104 行目に SR331、問いは答えの前に同じ文、6 行・`gameprocess_log.txt:677` は feedback の 6 行と合う。
 
+### 11.530 143 回目の試用（r143、Panther のセットアップのログ）: 開けないファイルは `each file` の行になり、読む表は所見で言う（2026-12-28）
+
+Lab の `trials/r143_20261228-panther`。`C:\Windows\Panther`（setupact.log 245 MB・998,231 行。r133 と同じフォルダ）。断り 3 回（うち 2 回は「書かれたが警告」）は返った文だけで直り、手引きの読み直しは 0 回、数は StreamReader の数え直しと全部一致、黙って違う答えは無い。**Soro が答えられなかったものが 1 つ**（下の 1）。前の回の「見るもの」: SR331（端が数の `has`）は、この本では出ていない。subset を列より前に書く形も出ていない。MCP サーバーがどの版だったかは feedback に無い。
+
+**1. 開けないファイルを数える表が、例外の文のまま断られた（直した）**
+
+フォルダには管理者だけが読めるログが 5 つある（`UnattendGC/setupact.log` ほか）。`soro_inspectFile` は「Could not be opened (5)」と挙げる。読み手はその数をページに引くため、`table denied from "UnattendGC/diag*.xml", "UnattendGC/setupact.log", "windlp*.xml"` に `each file` を書いた（読まないファイルを数える `table unread … each file` と同じ形）。返ったのは「Access to the path 'C:\Windows\Panther\UnattendGC\setupact.log' is denied. (UnauthorizedAccessException)」: SR の番号も本の行も無い。読み手は表をやめ、数をページに引かずに言葉で書いた。
+
+- **訳**: `from` が名前で指すファイルは、パターンかどうかを決める前に「アーカイブの中へ入る path か」を見る（`Packed.Into`）。データベースは名前でなく頭のバイトで見分けるので、そのファイルを開く（`Workbook.Database`）。開けないと例外が本の計算ごと抜けた。`each file` は何も開かない作り（§11.417）なのに、その手前で開いていた。
+- **直し 1（`Workbook.Database`）**: 開けないファイルは「Soro が読むデータベースではない」（null）。覚えない（後で開けるようになりうる）。これで `each file` の表は、開けないファイルも名前・大きさ・時刻の行になる。
+- **同じ所から出ていた、黙って違う答え**: パターンが見つけるファイルにも同じ確かめがあり（`GlobFiles` の `Add`）、その例外はフォルダの一覧を読む所の `catch`（入れないフォルダを飛ばすためのもの）に呑まれていた。**開けないファイルが 1 つあると、そのフォルダの、一覧でそれより後ろのファイルが黙って表から落ちた**。試用では出ていない（読み手はパターンで開けないファイルを読んでいない）。直し 1 で確かめが例外を出さなくなり、一覧は最後まで読まれる。実物（直す前の MCP サーバー、`C:\Windows\Panther` の `from "*.xml"`）: 6 つあるうち「4 files」と言い、何も言わなかった（落ちた 2 つは、一覧の終わりに並ぶ開けないファイル。開けるファイルが落ちる所は実物では見ていない: コードの読みと、直した後の検査の `c.log`）。
+- **直し 2（`LoadFiles`）**: 一覧に入るようになった開けないファイルを読む表は、読む所で例外になる。これを表の行の所見にした（SR223、誤り）。文は「setupact.log could not be opened (access denied): none of its rows are in 'gc'. To read it, run as one who may (an administrator), or copy it out; to go on without it, `except "setupact.log"` after the files of `from`, and say in the page that it was not read; how many such files there are, a table of them with `each file` under it says, which opens none」。いくつもあれば「2 of the files (setupact.log, …)」で、`except` には 6 つまで名前を並べる、名前で指した 1 つなら「leave it out of `from`」、ほかのプログラムが独り占めしているなら「in use, or not to be opened」（管理者の句は無い）。残りのファイルは読む。
+  - 所見にするのは、読む所の `IOException`・`UnauthorizedAccessException` のうち、**そのファイルを読み手と同じ開き方で開けない**と確かめたものだけ（`Workbook.Unopened`）。開けるのに読みそこねたもの（作ったファイルの置き場のディスクの誤りなど）は、今までどおり例外。
+  - 誤りにした（警告でなく）: 表は `from` が言うファイルの一部しか持たない。「信頼できる数字」の側から、読み手が `except` で外すと書くか、読めるようにするまで、本は書かれない。
+  - **開けるようになったら読み直す**: 権限も独り占めも、ファイルに何も書かれずに変わる。大きさと時刻で「変わっていない」と見る `BookInputs` には、開けなかったファイルを長さ −1 で記録する（いつも「変わった」: 本は尋ねられるたびに作り直す。読めたファイルの木は使い回す）。言語サーバーは、次の版を作るとき（編集・見張り）に読み直すだけ: 権限が変わっただけでは気づかない。
+- **直し 3（`soro_inspectFile`）**: 「Could not be opened」の行が数え方を言う: 「How many they are is said in a page by a table of the files themselves, which opens none: `table unopened from "UnattendGC/diagerr.xml", …` with `each file` under it (its columns file, size, modified): {{ count(unopened) }}.」（8 個までは名前を並べる）。手引きは変えていない（`tasks:logs` は上限の 2 字手前のまま。読み手が書こうとした形がそのまま通るようになり、その形は答えが言う）。
+
+**2. 1 行の subset の `.at`・`.message`（集めるだけ）**
+
+`{{ setupResult.at }}` に SR201「'setupResult' has no column 'at'」、`{{ setupResult.message }}` に SR207「a whole column, of one row」。`mark result = first(setupResult)` で 1 度で直った。`tasks:logs` の 7 に `mark NAME = first(…)` と `{{ NAME.at }}` は書いてある（読み手も「書いてあったものに当たる」）。r141 の `quiet.since` と同じ踏み方の 2 回目: 行が 1 つの集まりの列を行の列として読みたい。3 回目で、1 行の集まりの `.列` を `only(…)` として読むかを考える（行が増えたとき黙って違う意味にならない形が要る）。
+
+**3. 断り（文だけで直った。直していない）**
+
+- SR287（同じ `largest(…)` を何度も）→ `mark`、SR268（手で打った 20・4.1・4.2）→ `value` と `###` の見出し。
+- SR268 の残りの `2` → `count(errorRuns where …)` → SR283（同じ `where` が 2 回）→ pair の下の `subset servicingRuns`。3 手かかったが、どの文も次の 1 手を言っている。pair の下に subset を置けることは `tasks:logs` に無い（SR283 の文で知った）: 文で足りているので足さない。
+
+**直していないこと（集めるだけ）**
+
+- `SetupResult` の行は 2 つあり（:9744 と :14877）、ページは 1 つ目だけを引いた。`has any` の内訳は「"SetupResult" 2」と言っていて、選んだのは読み手。値はどちらも 0x0。
+- 「更新の後に CSI・SXS の誤りは無い」は Soro の check の ✓ だけで、外では数えていない（読み手がそう書いている）。
+- notes.md の「その場で 1 行ずつ」を守れなかった 5 件は、試用の進め方の話（Lab の側）。
+- `if()` は `tasks:logs` に無いが、推して 1 度で通った。
+- 書いていて見たこと: 名前を並べた `each file` の表に SR261（行が時刻の順でない。`sort modified` を言う）が出る。前からで、feedback には無い。ファイルの行の表に要る警告かは、次に邪魔と言われたら考える。
+
+**検査**: `OneHundredFortyThirdTimeTests` 3 件（開けないファイルが `each file` の行になる: 名前で指しても、パターンでも; 読む表は SR223 の全文・残りの 10 行を読む・言われた `except` がそのまま通る・名前で指した 1 つ・`BookInputs.Unchanged` が偽・開けるようになれば 15 行; フォルダの答えの数え方の文）。開けないファイルは、ほかが独り占めで開いたファイルで作る（`FileShare.None`: 3 つの OS で同じ。権限の無いファイルは実物で）。実物（CLI、`C:\Windows\Panther`）: 読み手が書いた表は 5 行（inspect の 5 と合う）、`from "UnattendGC/*.log"` は上の SR223、`soro inspect` は数え方の文。
+

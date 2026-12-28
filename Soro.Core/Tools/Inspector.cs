@@ -1346,7 +1346,10 @@ public static partial class Inspector
             if (warned.Count > 4) sb.AppendLine($"    … {warned.Count - 4} more: {Asked((kinds[i].Dir.Length > 0 ? kinds[i].Dir + "/" : "") + kinds[i].Pattern)}");
         }
         if (denied.Count > 0)
-            sb.AppendLine($"Could not be opened ({denied.Count:#,0}): {string.Join(", ", denied.Take(8).Select(d => $"{Rel(d.File)} ({d.Why})"))}{(denied.Count > 8 ? ", …" : "")}. They are in no table below{(denied.Any(d => d.Why == "access denied") ? "; to read them, run as one who may (an administrator), or copy them out" : "")}.");
+            sb.AppendLine($"Could not be opened ({denied.Count:#,0}): {string.Join(", ", denied.Take(8).Select(d => $"{Rel(d.File)} ({d.Why})"))}{(denied.Count > 8 ? ", …" : "")}. They are in no table below{(denied.Any(d => d.Why == "access denied") ? "; to read them, run as one who may (an administrator), or copy them out" : "")}."
+                // (A row for each, which opens none: how many they are was left out of a page, the table of them refused.
+                // Soro-Lab r143, DESIGN.md §11.530.)
+                + $" How many they are is said in a page by a table of the files themselves, which opens none: `table unopened from {(denied.Count <= 8 ? string.Join(", ", denied.Select(d => Syntax.Lexer.Literal(Rel(d.File)))) : "…")}`{(denied.Count <= 8 ? "" : " (each named, or patterns that find them alone)")} with `each file` under it (its columns file, size, modified): {{{{ count(unopened) }}}}.");
         // (Who holds files of it open now: the program that writes them is running, and they are not finished. A page
         // said of a service still running that it "ended after 8 seconds", by the time of the file it held. Asked of
         // them all at once, which is quick where none is held; then of the last written one by one, for two seconds.
