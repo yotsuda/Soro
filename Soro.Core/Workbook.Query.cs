@@ -2470,8 +2470,10 @@ public sealed partial class Workbook
 
     // The number of a section of a page at the start of its line, `2. ` of a list or `## 2. ` of a heading; of a section
     // within one, `4.1. `, and in a heading without the full stop, `### 4.1 `. (That one was a number typed, SR268, and
-    // the heading was written without its number. Soro-Lab r134, DESIGN.md §11.519.)
-    [GeneratedRegex(@"^\s*(?:#+\s*)?(?<n>\d{1,2}(?:\.\d{1,2})*)[.)]\s|^\s*#+\s*(?<n>\d{1,2}(?:\.\d{1,2})+)\s")]
+    // the heading was written without its number. Soro-Lab r134, DESIGN.md §11.519.) In bold or in italics too, as a
+    // heading is written by one who writes no `#`: `**4.1. …**`, `**4.1.** …`. With its full stop there: `**2.5 s**` at
+    // the start of a line is a number. (`**4.1. …**` was a number typed, and was made a heading. Soro-Lab r145, §11.532.)
+    [GeneratedRegex(@"^\s*(?:#+\s*)?(?:\*{1,3}|_{1,3})?(?<n>\d{1,2}(?:\.\d{1,2})*)[.)](?:\*{1,3}|_{1,3})?\s|^\s*#+\s*(?<n>\d{1,2}(?:\.\d{1,2})+)\s")]
     private static partial Regex SectionNumbered();
 
     // The number a text ends with, with its full stop: `… of 2.`.

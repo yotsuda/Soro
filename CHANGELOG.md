@@ -79,6 +79,9 @@ to the GitHub Release as it is.
 - `[mcp]` Where VS Code did not open a book that was written, what `code` said of why is said ("`code` ended with 3:
   no window here") also where a program `code` started still holds what it writes its errors to: it was left out
   then ("`code` ended with 3"), the errors being read to an end that had not come a second after `code` ended.
+- `[pages]` The number of a section written in bold or in italics, a heading of its own line without a `#`
+  (`**4.1. What changed**`, `**4.1.** What changed`), is the number of a section, as `### 4.1.` is: it was a number
+  typed (SR268). With its full stop, as a line that begins `4.1. ` has it: `**2.5 s**` is a number.
 
 ## 0.4.0
 
