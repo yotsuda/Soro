@@ -609,6 +609,107 @@ public sealed partial class Workbook
         return rows;
     }
 
+    // Of a table that chooses its rows (`where`, `sort`, `top`), the columns a pair or a pivot made of it has it
+    // calculate that go along its rows (`next`, `prev`, `runs`), and those calculated of them. They are calculated of
+    // the rows the table keeps, in the order of time (AlongTime): not of the table under it that reads the file,
+    // where every other column of it is calculated (DESIGN.md §11.47), nor in the order the table shows its rows in.
+    // (They were calculated where the file is read, of every row of it in its order: a pair of a table of a database,
+    // sorted by its time as SR261 says to, was cut in the order of the file still, a run that began on the 20th and
+    // ended on the 14th; and one of a table with a `where` was ended by a row the `where` leaves out, while the pair
+    // of a subset of the same rows was not. Soro-Lab r148, DESIGN.md §11.535.) What such a maker has calculated of
+    // each row alone, when it begins, what a pivot groups by, stays where the file is read, chunk by chunk.
+    HashSet<ColDecl> OverRows(TableDecl d)
+    {
+        var over = d.Cols.Where(c => c.For != null && c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).ToHashSet();
+        for (bool more = over.Count > 0; more;)
+        {
+            more = false;
+            var names = over.Select(c => c.Name).ToHashSet();
+            foreach (var c in d.Cols.Where(c => c.For != null && c.Formula != null && !over.Contains(c)))
+                if (Names(c.Formula!.Root).Any(names.Contains)) more |= over.Add(c);
+        }
+        return over;
+    }
+
+    // The column of times those columns go along by: the one the pair they are for goes by (`time` under it, or what
+    // its table says); for a pivot's alone, the table's, said by a line, read by its `format`, or typed. Null: none.
+    string? TimeAlong(TableDecl d, HashSet<ColDecl> over) =>
+        over.Select(c => Decl.Tables.FirstOrDefault(maker => maker.Name == c.For)?.PairTimeRead).FirstOrDefault(time => time != null)
+        ?? d.PairTime ?? d.Times.Concat(d.Day != null ? d.Clocks : []).FirstOrDefault() ?? BookParser.TimeTyped(d);
+
+    // The table between a table that chooses its rows and the one under it, where what a pair or a pivot of the table
+    // has it calculate along its rows is calculated (OverRows): the rows the table keeps, by its `where` and its
+    // `top`, in the order of time; rows of one time, in the order they have under it, as their file wrote them. The
+    // table itself is those rows in the order it says. So a pair of a table shown latest first, or longest first, is
+    // made as one of the table unsorted is, each row ended by a later one (DESIGN.md §11.458); one of a table whose
+    // file is in no order of time, a database's, is made by its times; and a row the `where` leaves out is no row of
+    // the pair, as of a pair made of a subset of the table. False: the rows could not be chosen so (none made).
+    bool AlongTime(TableData t, TableData under, HashSet<ColDecl> over, Column when)
+    {
+        var (where, sort, among) = OwnColumns(t, under);
+        // (Columns of its own that its `where` or `sort` reads stand beside the rows of the table under it: as it was.)
+        if (!ReferenceEquals(among, under)) return false;
+        var chosen = Choosing($"{t.Key}/chosen", t, under, among, where, sort, t.Decl.Top);
+        var decl = new TableDecl(t.Name, t.Decl.At) { SourceTable = t.Name };
+        decl.Cols.AddRange(t.Decl.Cols.Where(over.Contains));
+        var mid = new TableData(decl) { Source = under, Origin = under.Origin, Files = under.Files };
+        Keyed(mid, $"{t.Key}/along");
+        var key = new RowsKey(mid.Key!);
+        var green = new Green([.. t.Decl.Shape, "along", when.Name]);
+        mid.Rows = Kept(key, green) ?? Make(key, green, () =>
+        {
+            Note(chosen);
+            Note(under.Rows);
+            Note(under, when);
+            AllCellsOf(under, when);
+            var rows = (int[])((int[])chosen.Made!).Clone();
+            Array.Sort(rows);
+            // (A row of no time: with the latest before it, as where files are put together by time.)
+            var at = new long[rows.Length];
+            long running = long.MinValue;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                if (Moment(GetCell(under, rows[i], when)) is { } time && time.Ticks > running) running = time.Ticks;
+                at[i] = Moment(GetCell(under, rows[i], when))?.Ticks ?? running;
+            }
+            var order = new int[rows.Length];
+            for (int i = 0; i < order.Length; i++) order[i] = i;
+            Array.Sort(order, (a, b) => at[a] != at[b] ? at[a].CompareTo(at[b]) : a.CompareTo(b));
+            return order.Select(i => rows[i]).ToArray();
+        });
+        mid.RowMap = (int[])mid.Rows.Made!;
+        mid.RowCount = mid.RowMap.Length;
+        foreach (var c in under.Columns)
+            if (c.Decl == null || !over.Contains(c.Decl))
+                mid.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName, Decl = c.Decl });
+        // (What is wrong with a column was said where the file is read.)
+        int before = _said.Count;
+        ApplyDeclarations(mid);
+        lock (_said) if (_said.Count > before) _said.RemoveRange(before, _said.Count - before);
+        mid.Keys.AddRange(under.Keys.Select(k => mid.Find(k.Name)).Where(k => k != null)!);
+        Allocate(mid);
+        mid.Built = true;
+        // (The rows of the table under it a condition keeps, in another order: what is asked of them is seen in the
+        // chunks of the file's table still, §11.48.)
+        if (t.Decl.Top == null && t.Decl.Around == null) (mid.Keeps, mid.KeptBy) = (true, where);
+        t.Source = mid;
+        var shown = new RowsKey(t.Key!);
+        var shape = new Green([.. t.Decl.Shape, "shown along", when.Name]);
+        t.Rows = Kept(shown, shape) ?? Make(shown, shape, () =>
+        {
+            Note(chosen);
+            Note(mid.Rows);
+            var place = new Dictionary<int, int>(mid.RowMap.Length);
+            for (int i = 0; i < mid.RowMap.Length; i++) place[mid.RowMap[i]] = i;
+            return ((int[])chosen.Made!).Select(r => place[r]).ToArray();
+        });
+        t.RowMap = (int[])t.Rows.Made!;
+        t.RowCount = t.RowMap.Length;
+        t.Keeps = true;
+        foreach (var c in mid.Columns) t.Columns.Add(new Column(c.Name, ColumnKind.Linked) { LinkedTo = c, Type = c.Type, Alias = c.Alias, OfName = c.OfName });
+        return true;
+    }
+
     // `where`, `sort`, `top` under a table that reads a file (or holds its own rows): two tables, one seen (DESIGN.md §11.47).
     static bool Chooses(TableData t) =>
         t.Decl.SourceTable == null && t.Decl.Parts.Count == 0 && (t.Decl.Where != null || t.Decl.Around != null || t.Decl.Sort.Count > 0 || t.Decl.Top != null);
@@ -636,7 +737,10 @@ public sealed partial class Workbook
             t.Origin = reads.Origin;
             t.Files = reads.Files;
             reads = under;
-            Choose(t, reads);
+            // (What a pair or a pivot made of the table has it calculate along its rows: of the rows it keeps, in the
+            // order of time, a table between the two. AlongTime.)
+            if (!(Chooses(t) && OverRows(t.Decl) is { Count: > 0 } over && TimeAlong(t.Decl, over) is { } by && reads.Find(by) is { } when && AlongTime(t, reads, over, when)))
+                Choose(t, reads);
             foreach (var c in t.Columns) c.Decl = c.LinkedTo!.Decl;
             t.Keys.AddRange(reads.Keys.Select(k => t.Find(k.Name)!));
             Allocate(t);

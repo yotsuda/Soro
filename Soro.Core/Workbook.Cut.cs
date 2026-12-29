@@ -666,29 +666,20 @@ public sealed partial class Workbook
             // (Sorted: the rows are in order, but not what the table calculates over them. The columns of a table that
             // reads files are calculated in the order of the files, DESIGN.md §11.47: a `next` there is of the row
             // after it in its file, beside rows shown in another order, and nothing said so.)
-            // (And the pairs made of it: what a pair has its source calculate, where its rows begin and end, are such
-            // columns, by names nobody writes. They were listed as the table's, 'times_began_first', 'times_ended', to be
-            // written in a table made from this one: the pair is what is made of that table. Soro-Lab r148.)
-            var over = t.Decl.Cols.Where(c => c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).ToList();
-            // (By the name the pair is written by: one with a `where` has its columns made for the pair with every row.)
-            var pairs = over.Where(c => c.For != null).Select(c => Decl.Tables.FirstOrDefault(d => d.Name == c.For)?.KeptAs ?? c.For!).Distinct().ToList();
-            var windows = t.Decl.Sort.Count > 0 ? over.Where(c => c.For == null).Select(c => c.Name).ToList() : [];
-            if (t.Decl.Sort.Count > 0 && windows.Count + pairs.Count == 0 || t.Decl.IsPivot || t.Decl.SaidAsPair || _inTime.Contains(t)) continue;
+            // (Those the book writes: what a pair or a pivot made of the table has it calculate along its rows, by names
+            // nobody writes, is calculated of the rows shown, in their order: Workbook.OverRows. They were listed here,
+            // 'times_began_first', 'times_ended', to be written in a table made from this one. Soro-Lab r148.)
+            var windows = t.Decl.Sort.Count > 0 ? t.Decl.Cols.Where(c => c.For == null && c.Formula is { } f && Syntax.BookParser.HasWindow(f.Text)).Select(c => c.Name).ToList() : [];
+            if (t.Decl.Sort.Count > 0 && windows.Count == 0 || t.Decl.IsPivot || t.Decl.SaidAsPair || _inTime.Contains(t)) continue;
             // (Told of the letters of a file's time; of a column `time` names whose cells are no such letters (a time of
             // a database, `col timeStamp : datetime unixms`), of the times worked out. A table of GPU errors said `time
             // timeStamp` and listed them by their id, 02:30:48 before 02:30:46, without a word. Soro-Lab r75.)
             bool lettered = own.Segments.Count > 0 && own.RowCount >= 2 && !own.Segments.Any(s => s.Outlined != null);
             if (((lettered ? OutOfOrder(own) : null) ?? TimesOutOfOrder(t, own)) is not var (time, earlier, firstAt)) continue;
             bool files = own.Files.Count > 1;
-            Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. {(t.Decl.Sort.Count > 0
-                ? "The table is sorted, but " + (windows.Count > 0
-                    ? $"{(windows.Count == 1 ? $"its column '{windows[0]}' is" : $"its columns {string.Join(", ", windows.Select(w => $"'{w}'"))} are")} calculated in the order of the files, as every column of a table that reads files is (`prev`, `next`, `cumsum`, `runs` go by the row before and after in the file, not by the rows as they are shown): write {(windows.Count == 1 ? "it" : "them")} in a table made from this one, `table NAME from {t.Name}`, where they go by its order{(pairs.Count > 0 ? $"; and {OfPairs(false)}" : "")}"
-                    : $"{OfPairs(true)}")
-                : $"`first`, `last`, `after`, `before`, `prev`, `next` and a pair of its rows (`run`, `gap`) go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time, and columns of `prev`, `next`, `cumsum` in a table made from it (`table NAME from {t.Name}`: those of a table that reads files are calculated in the order of the files){(pairs.Count > 0 ? $"; {OfPairs(false)}" : "")}")}", 0, t.Name), t.Decl.At);
-            // What is said of the pairs made of the table itself: where their rows begin and end is worked out as its
-            // columns are, in the order of the files, sorted or not.
-            string OfPairs(bool why) =>
-                $"{(pairs.Count == 1 ? $"the pair '{pairs[0]}' of its rows is" : $"the pairs {string.Join(", ", pairs.Select(p => $"'{p}'"))} of its rows are")} worked out in the order of the files{(why ? ", as every column of a table that reads files is, not in the order the rows are shown in" : " too")}: make {(pairs.Count == 1 ? "it" : "them")} from a table made from this one (`table NAME from {t.Name}`, then `pair {pairs[0]} from NAME`), where {(pairs.Count == 1 ? "it goes" : "they go")} by its order";
+            Say(new Diagnostic("SR261", Severity.Warning, $"the rows of '{t.Name}' are not in the order of their times: {(earlier == 1 ? "1 row is" : $"{earlier:#,0} rows are")} earlier than the row before {(earlier == 1 ? "it" : "them")} ({(earlier == 1 ? "" : "the first ")}at {PlaceName(own, firstAt)}, after {PlaceName(own, firstAt - 1)}){(files ? $": its {own.Files.Count} files are read one after another, and some were written over the same hours" : "")}. {(windows.Count > 0
+                ? $"The table is sorted, but {(windows.Count == 1 ? $"its column '{windows[0]}' is" : $"its columns {string.Join(", ", windows.Select(w => $"'{w}'"))} are")} calculated in the order of the files, as every column of a table that reads files is (`prev`, `next`, `cumsum`, `runs` go by the row before and after in the file, not by the rows as they are shown): write {(windows.Count == 1 ? "it" : "them")} in a table made from this one, `table NAME from {t.Name}`, where they go by its order"
+                : $"`first`, `last`, `after`, `before`, `prev`, `next` and a pair of its rows (`run`, `gap`) go by the order of the rows, not by '{time.Name}': write `sort {time.Name}` under the table for the order of time, and columns of `prev`, `next`, `cumsum` in a table made from it (`table NAME from {t.Name}`: those of a table that reads files are calculated in the order of the files)")}", 0, t.Name), t.Decl.At);
         }
     }
 

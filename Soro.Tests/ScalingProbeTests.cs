@@ -62,6 +62,11 @@ public class ScalingProbeTests
         ("next where that fails on one row in ten", "  col tenth : int\n  col a = next(at where tenth > 100)\n  col b = prev(price where tenth > 100 by kind)\n", ""),
         ("pair to next by a column with cells that failed", "  col tenth : int\n  col grp = if(tenth >= 0, gid, gid)\n", "pair runs from t\n  by grp\n  time at\n  start began = qty = 0\n  end ended = next\n  col took = ended - began\n  col n = count(t during this)\n"),
         ("pair by a column with cells that failed", "  col tenth : int\n  col grp = if(tenth >= 0, gid, gid)\n", "pair jobs from t\n  by grp\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n  col n = count(t during this)\n"),
+        // (Of a table that chooses its rows, where what the pair goes along is calculated of the rows chosen: Workbook.OverRows.)
+        ("pair of a table with a where", "  where qty != 3\n", "pair jobs from t\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n"),
+        ("pair of a sorted table", "  sort at\n", "pair jobs from t\n  time at\n  start began = qty = 0\n  end ended = qty = 5\n  col took = ended - began\n"),
+        ("pair of gaps of a table with a where", "  where qty != 3\n", "pair quiet from t\n  time at\n  gap since to until over 1h\n"),
+        ("pair of runs by gid of a sorted table with a where", "  where qty != 3\n  sort at\n", "pair close from t\n  by gid\n  time at\n  run began to ended gap 1h\n  col n = count()\n"),
         ("cumsum by kind sort price", "  col c = cumsum(qty by kind sort price)\n", ""),
         ("prev sort price", "  col c = prev(id sort price)\n", ""),
         ("rank", "  col a = rank(sort price desc)\n  col b = rank(by gid sort qty)\n  col c = rank(where kind = \"a\" by kind sort at)\n", ""),

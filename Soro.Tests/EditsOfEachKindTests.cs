@@ -1103,9 +1103,10 @@ public class EditsOfEachKindTests
 
     // (A pair of a `start` and an `end`, of such a table: which row ends each was gone along in the order of the table,
     // and under `sort at desc` the row that "ended" one was a row before it began: the rows after a row of the pair
-    // were counted from there, beside a column of its end that was right. Gone along as that column is, the rows of
-    // the file in the file's order; a row that ends one and that the table's `where` leaves out is read by its
-    // columns, and is no row of the table to count from. DESIGN.md §11.458.)
+    // were counted from there, beside a column of its end that was right. Gone along in the order of time, whatever
+    // order the table shows (DESIGN.md §11.458); and of the rows the table keeps: a row its `where` leaves out ends
+    // nothing, as of a pair made of a subset of the table (it ended one, read by its columns, and was no row of the
+    // table to count from: two answers of one thing. Soro-Lab r148, DESIGN.md §11.535).)
     [Theory, MemberData(nameof(Hows))]
     public void A_sort_and_a_where_under_the_table_a_pair_of_a_start_and_an_end_is_made_from(string how) =>
         new Edited(how, """
@@ -1131,7 +1132,8 @@ public class EditsOfEachKindTests
             .Is("later", 1, "endId", "r2")
             .Is("later", 1, "n", "1")
             .Book("  sort at desc\n", "  where id != \"r2\"\n")
-            .Is("p", 0, "endId", "r2")
+            .Is("p", 0, "endId", "")
+            .Is("p", 1, "endId", "r6")
             .Is("later", 1, "n", "0")
             .Book("  where id != \"r2\"\n", "")
             .Is("later", 0, "n", "2");

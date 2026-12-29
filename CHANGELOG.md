@@ -59,9 +59,11 @@ to the GitHub Release as it is.
   earliest and the latest on a page, both of one day where the rows were of two, and a pair of runs of five where they
   were two, one ending before it began; nothing was said. SR261 was told of the column a `time` line names, which
   nobody writes since a pair takes a column typed a time. It is told of that column too, with `sort COLUMN` to write.
-  And a pair made of a sorted table that reads a file, worked out in the order of the file still, is told by its own
-  name and with what to write (`table NAME from TABLE`, `pair … from NAME`); it was told as columns nobody wrote,
-  'times_began_first', to be moved.
+- `[books]` **A pair of a sorted table goes by time.** A table of a database sorted by its time, as SR261 says to,
+  had the pair made of it cut in the order of the file still, a run that began on the 20th and ended on the 14th,
+  and SR261 listed columns nobody wrote, 'times_began_first', to be written in another table. What a pair has its
+  table calculate along the rows is calculated of the rows the table keeps, in the order of time (see "Answers that
+  change").
 - `[books]` `subset late where time >= last(pkgs).earliest` under a table, with `pivot pkgs` made from another subset
   of that table, was refused: "'pkgs' is read while the tables are made, before it is made" (SR215), of a ring there
   was none of. So was a column of the table that reads such a pivot. A table made from another now waits for what the
@@ -214,6 +216,13 @@ the line to write in its place (the first list below). Some answers change witho
 
 ### Answers that change, where nothing is said
 
+- `[books]` **A pair made of a table that chooses its rows is of the rows it keeps, in the order of time.** Under a
+  table that reads a file, with a `where`, a `sort` or a `top`, a pair (and what a pivot runs along its rows) was
+  worked out of every row of the file in the file's order: a row the `where` leaves out began or ended a row of the
+  pair, where the pair of a subset of the same rows had no such row; and a table whose file is in no order of time,
+  sorted by its time, had its pair cut in the order of the file still. Now a row left out begins and ends nothing
+  (a row it ended is open, or ended by the next that ends), and the pair goes along the rows by their times, rows of
+  one time as the file wrote them, however the table is shown (`sort at desc`, `sort took desc`).
 - `[books]` **A row of a pair or of a pivot is a time, and `before` it, `during` it and `after` it share out the
   times.** The time is half-open: from the moment it began up to the moment it was over. `after ROW` is from when it
   was over (it was after it began: now `after ROW.began`); a silence has neither of its two lines in it; one that did
