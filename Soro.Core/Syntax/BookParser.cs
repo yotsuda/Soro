@@ -1008,7 +1008,7 @@ public static partial class BookParser
                 // (Typed one however its times are written: `: datetime unixms`, `: datetime "M/d/yyyy h:mm:ss tt"`. A pair
                 // of a table whose one column of times was `col timestamp : datetime unixms` was refused with "no column is
                 // typed `: datetime`". Soro-Lab r146, DESIGN.md §11.533.)
-                if (of.Cols.FirstOrDefault(c => c.Formula == null && c.TypeText is { } type && (type == "datetime" || type.StartsWith("datetime ", StringComparison.Ordinal) || type.StartsWith("datetime\t", StringComparison.Ordinal)))?.Name is { } typed) return typed;
+                if (TimeTyped(of) is { } typed) return typed;
                 if (of.Parts.Count > 0)
                 {
                     var theirs = of.Parts.Select(p => p.IsFile ? null : TimeSaid(Book.Tables.FirstOrDefault(t => t.Name == p.Source && t != of), deep + 1)).ToArray();
@@ -2963,6 +2963,12 @@ public static partial class BookParser
 
     /// <summary>The name a column goes by in the source, which a pair or a pivot has it calculate for it (ColDecl.As): `ジョブ_開始`.</summary>
     internal static string Made(string maker, string name) => $"{Sayable(maker)}_{name}";
+
+    // The column of a table its lines type a time, however its times are written (`: datetime`, `: datetime unixms`,
+    // `: datetime "M/d/yyyy h:mm:ss tt"`): the first of them, the time a pair of the table goes by without a `time`
+    // line, and the one its rows are told not to be in the order of (Workbook.TimesOutOfOrder).
+    internal static string? TimeTyped(TableDecl of) =>
+        of.Cols.FirstOrDefault(c => c.Formula == null && c.TypeText is { } type && (type == "datetime" || type.StartsWith("datetime ", StringComparison.Ordinal) || type.StartsWith("datetime\t", StringComparison.Ordinal)))?.Name;
 
     // The maker's name as a formula says a name: its own, of a pair or a pivot of the book. Of a table made of a
     // question within a formula (`sum(logs show count() where 分 >= 1 by 分 = 時刻.minute)`) the name is the question's

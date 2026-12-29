@@ -17676,3 +17676,45 @@ Lab の `trials/r147_20261229-steinberg`。`%APPDATA%\Steinberg`（73 ファイ�
 
 **検査**: `ChartAfterErrorsTests` 2 件（誤りの列の和のピボットの図は SR302 だけ・SR233 なし・図なし; 列が正しければ描かれ、数の列も誤りも無いピボットには SR233。1 件目は直す前の版で落ちることを見た）。r147 の検査は足していない（subset の下の `col` の断りは `OneHundredFortyFirstTimeTests` が見ている）。
 
+### 11.535 148 回目の試用（r148、NVIDIA の nvtopps のログと SQLite）: 時刻の列を型で言った表の、時刻順でない行を言う（SR261）。対の内部の列でなく対の名前で言う。選ぶ表から直に作る対の継ぎ目は利用者と決める（2026-12-29）
+
+Lab の `trials/r148_20261229-nvtopps`。`C:\ProgramData\NVIDIA Corporation\nvtopps`（nvtopps.log 2,537 行、nvtopps.db3、binary 1 つ。r75・r138 と同じフォルダ）。断られたのは 2 回（`yearMonth(time)` → SR216、`30day` → SR201）で、どちらも返った文だけで直り、手引きの読み直しは 0 回。Soro で答えられなかった問いは無い。**黙って違う答えは 3 件**で、うち 2 件が Soro の側（下の 1）、1 件は読み手の文（check の無い文「組で 3 回」。Soro の数は正しかった）。
+
+読み手の本の写しを今の版（`soro-dev`）で計算した: 主張 8 つとも成り立ち、数は feedback と同じ。写しから `sort timeStamp` を外し、`first(laterAsserts).timeStamp` と `last(…)` を引く文を戻すと、直す前の版は読み手が見たとおり「2026-12-14 11:25:55 と 2026-12-14 11:25:56」「5 回に固まっている」を所見なしで書いた。
+
+**1. 時刻順でない表の `first`・`last` と `pair … run`（直した: SR261 を型で言った時刻の列にも）**
+
+db の表 `nctGpuErrorEvents` は id の順で、時刻の順ではない。`first(laterAsserts).timeStamp`・`last(…)` は並びの最初と最後の行（どちらも 12-14。正しくは 12-14 と 12-20）、`pair assertTimes from laterAsserts`（`run … gap 10min`）は並びのまま切って 5 回（正しくは 2 回）、began が ended より後の行も出た。
+
+- これは r75（§11.326）と同じ db の同じ表で、そのとき SR261 を「`time 列` と書いた表の、作った時刻が順でない行」にも言うようにした（`TimesOutOfOrder`）。**§11.533 で対が `: datetime unixms` の型の列を時刻に取るようになり、`time` の行を誰も書かなくなった**（r148 の読み手は `time timeStamp` を対の下に書いた）: SR261 の入口が閉じていた。
+- **決まりを 1 つに**: 表が時刻の列を言う言い方は、`time 列` の行か、型（`: datetime`・`: datetime unixms`・`: datetime "書き方"`）。対が取る列（`BookParser.TimeSaid`）と同じもの（`BookParser.TimeTyped` に抜き出した）を、SR261 も見る。`format` が読む時刻（`{時刻:datetime}`）は今までどおり字の順で見る（ファイルをまたぐときだけ。1 つのファイルの中の前後は書き手の順）。
+- 型で言った列は、全部読んだ表だけで見る（輪郭読みの表を、このために終わりまで読まない）。`time` の行は今までどおり。
+- 文に「a pair of its rows (`run`, `gap`)」を足した（`first`・`last`・`after`・`before`・`prev`・`next` と並べて）。
+- 実物: `sort` を外した写しに「warning SR261 line 100 (nctGpuErrorEvents): … 10 rows are earlier … write `sort timeStamp` under the table」。読み手が自分で見つけた直し方と同じ。
+- **出すぎないか**: 見本 25 冊に SR261 は無い。Lab の `trials/` の本 177 冊を直す前後の版で `soro check` にかけると、SR261 は 1 件 → 6 件。増えた 5 件は全部この db のこの表（r77・r78・r80・r81・r138 の本: どれも `sort` を書いていない）で、ほかの表（型で時刻を言った JSON の行のログなど）には 1 件も出ていない。
+
+**2. `sort` した表から直に作る対を、対の名前で言う（文の直し）**
+
+検査を書いていて見つけた、前からのもの。ファイルを読む表の列はファイルの順で計算される（§11.47）。対が元の表に計算させる列（`times_began_first`・`times_ended` など、誰も書かない名前: §11.255）もその列なので、**`sort` した表から直に作った対は、`sort` の後もファイルの順で切られる**（`began 12-20 … ended 12-14`）。SR261 の「sorted, but its columns … are calculated in the order of the files」はこれを拾っていたが、対の内部の列の名前を並べて「それを `table NAME from …` に書け」と言っていた: 読み手には書けない。
+
+- 対の列は対の名前で言う: 「the pair 'times' of its rows is worked out in the order of the files …: make it from a table made from this one (`table NAME from errors`, then `pair times from NAME`)」。`where` のある対は書かれた名前で（`KeptAs`）。`sort` していない表の文にも、その表から直に作った対があれば同じ 1 句を足す（`sort` だけでは直らないので、1 巡で両方）。
+- r148 の読み手の対は subset（`laterAsserts`）から作っていたので、`sort` だけで直った: subset は表から作る表で、その列は自分の行と順で計算される。
+
+**3. 利用者と決めること: 行を選ぶ表（`where`・`sort`・`top`）から直に作る対**
+
+2 の根は文でなく作りにある。ファイルを読む表に `where`・`sort`・`top` があると、表は 2 つになる（読む表 `Reads` と、選んだ行の見える表: §11.47）。列は全部読む表で計算され、対の列もそこにある。それで:
+
+- `sort` のある表から直に作る対は、ファイルの順（2）。
+- **`where` のある表から直に作る対は、`where` が落とした行も見る**（実物で見た。`where id != 3` で落ちた「end」の行が対を終え、`ended 10:02:00` と出る。同じ行の subset から作る対は、その行を見ず、終わっていない対になる。`gap` も同じ: 直には 0 行、subset からは 1 行）。所見は無い。
+
+「表から作る対は、その表の行を、その順で見る」が予期しやすい形で、subset と作った表（`table NAME from T`）はもうそうなっている。直すには、対の列を読む表でなく見える表で計算する（`Workbook.Make` の選ぶ表の枝。`InTimeOf` の間の表と同じ向き）。**まだ作っていない訳は 2 つ**: (a) 増分の芯（読む表のチャンクごとの計算、§11.48）に触るので、ランダム編集の深い回と一緒に入れるもの、(b) `where` のあるログの表から作る対は、対の列がチャンクごとの道から外れる: テクサポのログの本でいちばん通る形なので、速さを静かな窓で前後に測ってから（§0.4 の「借金になる所を先に調べる」）。`where` の側は答えが変わる本がある（落とした行で終わっていた対が、終わらなくなる）。利用者に向きを聞く。
+
+**4. 直していないこと**
+
+- 断り 2 つ（`yearMonth(time)`、`30day`）は、返った文で 1 度で直っている。`tasks:logs` は上限の 2 字手前のままで、字は足していない。読み手の「手引きにあれば」の 3 つ目（db の表は `sort`）は、1 の SR261 が最初の計算で言う。
+- 読み手の文「Boot・Display Subsystem・ASSERT が組で 3 回」（3 の c）: `count(boots)` = 3 は正しく、ASSERT は 2 回。check の無い文で、Soro が読める手がかりは無い。
+- SR283 の 2 件を読み手は直さなかった（r146 に続く 2 回目。集めるだけ）。
+- SR261 の「N rows are earlier than the row before them」の N は、それまででいちばん遅い行より早い行の数（1 つ前の行より、ではない）。文はそのまま。
+
+**検査**: `OneHundredFortyEighthTimeTests` 4 件（型で言った列の SR261 と直に作った対の 1 句; `sort` した表から直の対は対の名前で言い内部の列名を言わない; 作った表・subset からの対は 2 回で所見なし; 順の表・別の列で `sort` した表・型の無い表には言わない）。
+

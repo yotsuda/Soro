@@ -54,6 +54,14 @@ to the GitHub Release as it is.
 
 ### Fixed
 
+- `[books]` **Rows not in the order of a column typed a time are told (SR261).** A table of a database, its rows by
+  their id, with `col timeStamp : datetime unixms` and no `time` line, gave `first(…)` and `last(…)` of its rows as the
+  earliest and the latest on a page, both of one day where the rows were of two, and a pair of runs of five where they
+  were two, one ending before it began; nothing was said. SR261 was told of the column a `time` line names, which
+  nobody writes since a pair takes a column typed a time. It is told of that column too, with `sort COLUMN` to write.
+  And a pair made of a sorted table that reads a file, worked out in the order of the file still, is told by its own
+  name and with what to write (`table NAME from TABLE`, `pair … from NAME`); it was told as columns nobody wrote,
+  'times_began_first', to be moved.
 - `[books]` `subset late where time >= last(pkgs).earliest` under a table, with `pivot pkgs` made from another subset
   of that table, was refused: "'pkgs' is read while the tables are made, before it is made" (SR215), of a ring there
   was none of. So was a column of the table that reads such a pivot. A table made from another now waits for what the
