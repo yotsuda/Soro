@@ -54,6 +54,13 @@ to the GitHub Release as it is.
 
 ### Fixed
 
+- `[books]` **A time `datetime()` made of a text was not moved by `written`.** `col began = datetime(day + " " + hm,
+  "yyyy-MM-dd HHmm")` of the parts of a file's name, under `written +00:00` with `zone local` under `book`, stood
+  nine hours before the `modified` beside it, and nothing said so; the time a `filename` reads of the same name was
+  moved. A time `datetime()` makes of a text is read as a cell of a column typed `datetime` is: one that writes no
+  zone is of the clock the table says its files are `written` by, and each is told by the `zone` of the book.
+- `[books]` **`datetime(NUMBER, "unixms")` in a formula kept the clock of before** when `zone` was added under `book`
+  or changed, in a book open in the editor (a column typed `datetime unixms` was moved).
 - `[pages]` **`show` beside `all(…)` said a nought nobody wrote.** `{{ check all(sessions by kind, count() = 15) show
   "15 本ずつ" }}` came out `0 15 本ずつ ✓`, with no finding: the number shown was the left of the comparison `all(…)` is
   read as, the rows it does not hold of. It is the rows (or groups) it holds of, all of them where the claim holds:
@@ -229,6 +236,12 @@ the line to write in its place (the first list below). Some answers change witho
 
 ### Answers that change, where nothing is said
 
+- `[books]` **A time `datetime()` makes of a text is told by the clocks the book says.** Under a table that says
+  `written +00:00`, in a book of `zone +09:00`, `datetime("2026-10-14 03:55:00")` was 03:55 and is 12:55, as a cell
+  of a column typed `datetime` is (on the rows of a table made from that one too). A text that writes its zone
+  (`…Z`, `…+01:00`) was told as written and is moved to the `zone` of the book. `datetime(TEXT, "… zzz")` was told by
+  the clock of the machine that calculated the book, and is told by the book's `zone` (none said: as written). With
+  `written` and no `zone`, a text that writes another zone is refused (SR228), as a column of such cells is.
 - `[pages]` **`show` after `all(…)` is how many rows it holds of.** `{{ check all(quiet, length < 13h) show "{} times" }}`
   gave `0 times ✓` and is `62 times ✓`; where the claim does not hold, the rows it holds of still (`60 times ✗`), and
   how many it does not is in the finding, as it was.

@@ -1137,17 +1137,12 @@ public sealed partial class Workbook
             foreach (var (file, from, to) in outlined) KindsOf(t.RecordOf!, from, to, file, field);
             Zoned(c, field);
         }
-        // The times the names of the files say (`filename "{開始:datetime yyyy-MM-dd_HHmmss}_….log"`) are written by what
-        // writes the lines, by the same clock: where the table says its zone and the book another, they are moved as the
-        // times of the lines are. (A log of UTC told by the clock of +09:00: each line stood nine hours after the start
-        // its own file's name gave, and `時刻 - 開始` was nine hours long without a word. Soro-Lab r123, DESIGN.md §11.425.)
+        // (The times the names of the files say, `filename "{開始:datetime yyyy-MM-dd_HHmmss}_….log"`, are moved where
+        // `datetime()` reads them of the name, as every time a formula reads of a text is: see TextClock. DESIGN.md §11.537.)
         // (`written`, the clock the files are written by; `zone`, the one they are told by: DESIGN.md §11.490.)
         Column.ZoneMove? Moved() => (t.Decl.WrittenBy, Decl.Zone ?? t.Decl.Zone) is ({ } written, { } told) && (written != told || t.Decl.WrittenByLocal != ZoneIsLocal(t.Decl)) && OffsetOfZone(told) is { } into && OffsetOfZone(written) is { } from
             ? new Column.ZoneMove(into, ZoneIsLocal(t.Decl), from, t.Decl.WrittenByLocal) : null;
-        if (t.Decl.FileNameAt is { } nameSaid)
-            foreach (var c in t.Columns.Where(c => c.Decl is { Formula: not null } of && ReferenceEquals(of.At, nameSaid)))
-                c.Into = Moved();
-        // (And a time a column's type says how it is written, `col 時刻 : datetime "yyyy/MM/dd HH:mm:ss"`, with no zone in
+        // (A time a column's type says how it is written, `col 時刻 : datetime "yyyy/MM/dd HH:mm:ss"`, with no zone in
         // it: of the table's clock as the times a `format` reads are, and moved as they are. It stayed where it was
         // written, nine hours from the column beside it. Known since §11.425; code review of 2026-12-24, 7.)
         foreach (var c in t.Columns.Where(c => c.Raw is FieldColumn && c.Type is { Kind: TypeKind.DateTime, Written: { How: var how } } && !how.Contains('z')))
@@ -1276,6 +1271,12 @@ public sealed partial class Workbook
             try { utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(at, DateTimeKind.Unspecified), TimeZoneInfo.Local).Ticks; }
             catch (ArgumentException) { utc = at.Ticks - of.Ticks; }
         }
+        return Told(utc, at, into);
+    }
+
+    // A moment (`utc`, its ticks by the clock of UTC) told by the clock of the zone the book says; `at` where it is out of range.
+    static DateTime Told(long utc, DateTime at, Column.ZoneMove into)
+    {
         if (utc < DateTime.MinValue.Ticks + TimeSpan.TicksPerDay || utc > DateTime.MaxValue.Ticks - TimeSpan.TicksPerDay) return at;
         return into.Local ? DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(new DateTime(utc, DateTimeKind.Utc), TimeZoneInfo.Local), DateTimeKind.Unspecified)
             : new DateTime(utc + into.Offset.Ticks);

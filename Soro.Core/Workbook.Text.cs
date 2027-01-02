@@ -475,7 +475,7 @@ public sealed partial class Workbook
                 {
                     if (TextOf(1, out var clock) is { } badClock) return badClock;
                     return TimeSpan.TryParse(clock.Trim(), CultureInfo.InvariantCulture, out var of) && of >= TimeSpan.Zero && of < TimeSpan.FromDays(1)
-                        ? new DateTimeValue(on.D.ToDateTime(TimeOnly.MinValue) + of)
+                        ? TimeOfText(on.D.ToDateTime(TimeOnly.MinValue) + of, null, ctx.Table)
                         : Err("SR303", $"'{clock}' is not a time of day (10:00:01.120)");
                 }
                 // A number that counts from 1970-01-01 00:00 UTC, as programs keep a moment: datetime(timestamp, "unixms")
@@ -486,6 +486,8 @@ public sealed partial class Workbook
                     if (args[0] is NumberValue { } moment) n = moment.N;
                     else if (args[0] is TextValue { S: var digits } && TryNumber(digits.Trim(), out var read)) n = read;
                     else return Err("SR303", $"{c.Name}(…, \"{counted}\") needs a number, the {Counted(unit)} since 1970-01-01 00:00 UTC, but '{Written(0)}' is {(args[0] is TextValue { S: var no } ? $"'{no}'" : Kind(args[0]))}");
+                    // (Told by the clock the book says: made again when it says another.)
+                    if (_making is { } noting) noting.Read(ClockOfText(ctx.Table).Fact, false);
                     if (FromUnix(n, new UnixTime(unit, ZoneOffset(ctx.Table?.Decl), ZoneIsLocal(ctx.Table?.Decl)), out var at) is { } why) return Err("SR303", why);
                     return day ? new DateValue(DateOnly.FromDateTime(at)) : new DateTimeValue(at);
                 }
@@ -494,12 +496,19 @@ public sealed partial class Workbook
                 if (count == 2)
                 {
                     if (TextOf(1, out var format) is { } badFormat) return badFormat;
+                    // (A time is told by the clock of the book, as one read of a cell is: see TimeOfText. One whose
+                    // format reads its zone was told by the clock of this machine, whatever the book said.)
+                    if (!day && format.Contains('z'))
+                        return DateTimeOffset.TryParseExact(s, format, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var moment)
+                            ? TimeOfText(moment.DateTime, moment.Offset, ctx.Table)
+                            : Err("SR303", $"'{s}' is not a time written as \"{format}\"");
                     if (DateTime.TryParseExact(s, format, CultureInfo.InvariantCulture, DateTimeStyles.AllowWhiteSpaces, out var read))
-                        return day ? new DateValue(DateOnly.FromDateTime(read)) : new DateTimeValue(read);
+                        return day ? new DateValue(DateOnly.FromDateTime(read)) : TimeOfText(read, null, ctx.Table);
                     return Err("SR303", $"'{s}' is not a {(day ? "date" : "time")} written as \"{format}\"");
                 }
                 if (day && TryDate(s, out var d)) return new DateValue(d);
-                if (TryDateTime(s, out var t)) return day ? new DateValue(DateOnly.FromDateTime(t)) : new DateTimeValue(t);
+                if (TryDateTime(s, out var t)) return day ? new DateValue(DateOnly.FromDateTime(t)) : TimeOfText(t, OffsetWritten(ZoneOf(s)), ctx.Table);
+                // (A day alone is that day at its start, as a cell that writes one is: not moved.)
                 if (!day && TryDate(s, out var midnight)) return new DateTimeValue(midnight.ToDateTime(TimeOnly.MinValue));
                 return Err("SR303", $"'{s}' is not a {(day ? "date" : "time")} Soro reads by itself: say how it is written, {c.Name}({Written(0)}, \"dd/MM/yyyy HH:mm\")");
             }

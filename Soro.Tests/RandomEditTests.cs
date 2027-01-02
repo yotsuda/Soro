@@ -898,7 +898,7 @@ public class RandomEditTests
                     while (end < lines.Count && lines[end].Length > 0 && (char.IsWhiteSpace(lines[end][0]) || lines[end].StartsWith("//"))) end++;
                     string value = t.RowCount > 0 && t.Find(c) is { } column ? Literal(wb!, wb!.GetCell(t, rng.Next(t.RowCount), column)) : "1";
                     bool pivot = lines[head].StartsWith("pivot");
-                    string line = rng.Next(pivot ? 6 : 47) switch
+                    string line = rng.Next(pivot ? 6 : 48) switch
                     {
                         0 => $"  col {Name("f")} = {(pivot ? $"count(where {Col(SourceOf(wb!, t) ?? t)} is not empty)" : $"{c} is empty")}",
                         // (Or by a formula, DESIGN.md §11.341: of the group under a pivot, of the row under a table.)
@@ -956,6 +956,14 @@ public class RandomEditTests
                         43 => $"  col {Name("f")} = avg({Number(t)} weight {Number(t)}{(rng.Next(2) == 0 ? $" same {c}" : "")})",
                         44 => $"  col {Name("f")} = {(rng.Next(2) == 0 ? "list" : "listDistinct")}({c}{(rng.Next(2) == 0 ? $" same {c2}" : "")}{(rng.Next(3) == 0 ? $" sort {c2}" : "")})",
                         45 => $"  col {Name("f")} = round({Number(t)}, {1 + rng.Next(12)})",
+                        // (A time a formula makes of a text: told by the clocks the book says, `zone` and `written`, which
+                        // other edits say, change and take out. DESIGN.md §11.537.)
+                        46 => $"  col {Name("f")} = " + rng.Next(3) switch
+                        {
+                            0 => $"datetime({Day(t)}.date, \"03:55:00\")",
+                            1 => $"datetime(text({Day(t)}.date) + \" 03:55:00\")",
+                            _ => $"datetime(text({Day(t)}.date) + \"T03:55:00Z\")",
+                        },
                         _ => $"  col {Name("f")} = {c} ?? {c2}",
                     };
                     what = $"under {t.Name}: {line.Trim()}";

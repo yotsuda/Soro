@@ -403,7 +403,7 @@ table all from app, "db.csv" as db
   with another (`…Z`, `…+01:00`) is moved to it as it is read. A file written by another clock
   says so under its table, `written +00:00`: a log of UTC read where the clock is +09:00, `written
   +00:00` under it and `zone local` under `book`, and its times are moved, those a `filename` reads
-  too (`written` and no `zone`: told as written; beside times that write a zone or count from 1970
+  and those `datetime()` makes of a text too (`written` and no `zone`: told as written; beside times that write a zone or count from 1970
   it is refused, SR228). **Say `zone` whenever the files of a book write more than one zone**
   (a log in `+09:00`, another in `Z`): without it each time is read as its own clock shows it, and
   a row of one table held against the rows of another (`after`, `before`, `around`, a comparison,

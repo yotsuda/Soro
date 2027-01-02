@@ -17784,3 +17784,74 @@ feedback の「黙って違う答え」の 2: `{{ check all(sessions by kind, co
 
 **検査**: `OneHundredFortyNinthTimeTests` 3 件（`all` の `show` は成り立つ行・群の数、外れても、名前つきでも、`any`・`none`・`count` は前のまま; 比べでない主張の `show` 6 通りは断って書き方を言い、`show` なしは前のまま; 数字で始まる言葉は断り、ページの所見 SR257 に出る、`{}` つき・頭以外の数字は通る）と、日が 1 桁の時刻 4 通り（曜日つき・syslog、空白 1 つ・2 つ）が下書きの `format` になること。
 
+
+### 11.537 150 回目の試用（r150、OneDrive FileSyncHelper のログ、全部 binary）: `datetime()` が文字から作る時刻は、型 `: datetime` の列がセルを読むのと同じ時計で（2027-01-02）
+
+Lab の `trials/r150_20270102-filesynchelper`。`C:\Program Files\Microsoft OneDrive\FileSyncHelper\logs`（.odl 23・.aodl 1 は binary、telemetry の SQLite は events 0 行。r140 と同じフォルダ）。読み手は `each file` の表で、ファイルの名前・大きさ・最終書き込み時刻から本を作った。断りは 2 回（`spans` の語、`find(…)` の `{}` が複数）でどちらも返った文だけで直り、数は pwsh と全部一致。Soro では答えられず、ほかの手段を使った問いは無い（問い 2 は中身が binary で、どちらでも答えていない）。
+
+**前の回の「見るもの」**: `all(…) show` は使われていない（`check count(telemetry) = 0 show "{} 行"` と `check all(…)` の `show` なしだけ）。断るようになった `show` も出ていない。db の表は 0 行、`where` の表から直の対・subset の下の `col` は無い。
+
+**1. `datetime()` が作る時刻が `written` で動かない（直した）**
+
+feedback の「黙って違う答え」の 1 件。
+
+```soro
+book
+  zone local
+table files from "*.odl", "*.aodl"
+  each file
+  written +00:00
+  find file "FileSyncHelper-{day}.{hm}.{pid}.{seq}."
+  col began = datetime(day + " " + hm, "yyyy-MM-dd HHmm")
+```
+
+断られず、所見も無く、`began` は UTC のまま。隣の `modified`（地方時）と 9 時間ずれた。読み手は同じ回の答えで 2 つの列を見比べて気づき、手引きの「those a `filename` reads too」から `filename "FileSyncHelper-{began:datetime yyyy-MM-dd.HHmm}.…"` に替えた（ページを書く前）。
+
+訳: 時刻を動かす所が、読み方ごとに別だった。セル（`Zoned`・`Column.Into`）、`: datetime "…"` の列、`filename` の列（§11.425: `datetime(match(file(), …))` の式の列に `Column.Into` を付け、`Formed` が列の答えを動かす）は動き、式の中の `datetime(文字)` は時計を一切見なかった。今の版で並べて確かめたもの（`written +00:00`、`zone +09:00`、文字は 03:55）:
+
+| 書き方 | 前 | セルの列なら |
+|---|---|---|
+| `datetime("2026-10-14 03:55:00")`（ゾーンなし） | 03:55 | 12:55 |
+| `datetime("…03:55:00+00:00")`・`datetime("…T03:55:00Z")` | 03:55 | 12:55 |
+| `datetime(日, "03:55:00")` | 03:55 | — |
+| `datetime(文字, "yyyy-MM-dd HH:mm:ss")` | 03:55 | 12:55 |
+| `datetime(文字, "… zzz")` | **この機械の時計**へ（.NET の既定。本の `zone` を見ない: UTC の機械では別の答え） | 本の `zone` へ |
+
+`written` が無くても、ゾーンつきの文字は本の `zone` へ動かなかった（セルは §11.178 から動く）。
+
+**決まり（1 つ）: ファイルから読んだ時刻は、読み方によらず同じ時計で語る。`datetime()` が文字から作る時刻は、型 `: datetime` の列がセルを読むのと同じに読む。**
+
+- ゾーンを書いた文字（`Z`・`+01:00`・`UTC`、書き方の `zzz`）は、本の `zone` へ動く。`zone` が無ければ書かれたまま（セルと同じ。`zzz` の書き方も、機械の時計へは動かさない）。
+- ゾーンなしの文字は、式が立つ行の表（その表が別の表から作った表なら、元のファイルの表: `ClockSaidBy`。ピボットと複数の元の表は越えない）の `written` の時計のもので、本の `zone` へ動く。`written` が無ければ本の時計のもの（動かない）。`datetime(日, 時刻の文字)` も同じ。
+- `written` があり `zone` がどこにも無く、文字が別のゾーンを書いている: そのセルは SR228 の誤り（セルの列の SR228 と同じ訳: どちらの時計で語るかを推さない。文も同じ「Say it under `book`: zone …」）。
+- 日だけの文字（`datetime("2026-10-14")`）は、その日の始まりで動かない（セルも動かさない）。`date(文字)` は書かれた日のまま（日にゾーンは無い）。`datetime(時刻の値)` はそのまま（もう語られた時刻）。
+- 集計の中（`min(datetime(z.plain))`）は、読んでいる行の表の時計。表の外（`value`、ページの引用）で文字を直に読むときは本の `zone` だけ。
+
+**`filename` の時刻はこの決まりの 1 例になった**: `filename` は前から `datetime(match(file(), …), 書き方)` の列を作る。`Column.Into` を式の列に付ける所（`PrepareCsv` の `FileNameAt` の枝）と、`Formed` の終わりの動かしを消した。`Into` は今、ファイルのセルを読む列だけのもの。
+
+考えて採らなかった形:
+
+- 所見で言う（`written` のある表の `datetime()` の列に「動かない、`filename` で」）: 応急。`filename` で書けない形（行の中の文字から作る時刻、2 つの列を足した文字）は動かせないまま残る。
+- 手引きに「`datetime()` の列は動かない」と書く（feedback の 4）: 読み方で時計が変わる決まりを残して説明することになる。決まりを 1 つにしたので、書くのは「動く」の 1 句。
+- `written` のある表の列の根が `datetime(…)` のときだけ列を動かす（`filename` と同じ作り）: `datetime(…) + 1h`・`if(…, datetime(a), datetime(b))`・集計の中が漏れる。関数の中で動かせば式の形によらない。
+
+**作り**: `Workbook.Clock.cs` の `TextClock`（表ごとに 1 度作って覚える: `_textClocks`、表の外は `_bookClock`）と `TimeOfText(時刻, 文字が書いたゾーン, 行の表)`。動かし方は `Zoned` がセルの列に作る `Column.ZoneMove` と同じ式で、`InZone` の後ろ半分を `Told(utc, …)` に分けて使う。`zzz` の書き方は `DateTimeOffset.TryParseExact` で時計とゾーンに読む（前は `DateTime.TryParseExact` が機械の時計に直していた）。
+
+**増分の記録（`FactKey.Clock`）**: 時計を言う行（`book` の下の `zone`、表の下の `written`・`zone`）は、式のセルが読むセルではない。`filename` の列は `Green` の `c.Into` で作り直されていたが、関数の中に移したので、読んだ時計を事実として記録する（暦の `FactKey.Calendar` と同じ形。`Of` は時計を言う表の鍵、`Said` は `ClockSaid`）。**合わせて見つけた前からの漏れ**: `datetime(数, "unixms")` の式のセルは、本の `zone` を足しても変えても前の版のまま残っていた（型で言う `: datetime unixms` の列は §11.329 で直っていたが、関数は何も記録していなかった）。同じ事実を記録して直した。`EditsOfEachKindTests.The_clocks_the_book_says_move_the_times_a_formula_makes_of_a_text`（3 通り）は、記録を外すと文字の道でも unix の道でも落ちることを、外して確かめた。
+
+**答えが変わる本**（CHANGELOG の 0.4.1 の「Answers that change」）: (a) `written` のある表（とそこから作った表）の `datetime(ゾーンなしの文字)` が、本の `zone` へ動く。(b) 本が `zone` を言うとき、`datetime(ゾーンつきの文字)` がそこへ動く。(c) `datetime(文字, "… zzz")` が、機械の時計でなく本の `zone`（無ければ書かれたまま）。断られるようになるのは、`written` だけで `zone` が無い表の、別のゾーンを書いた文字（SR228）。r150 の読み手の最初の書き方（上の本）は、今は `filename` と同じ 12:55 になる。
+
+**2. 見ただけのもの（直していない）**
+
+- 断り 1（`spans "d日h時間m分"` → SR110 が `s秒` まで書く形を言う）・断り 2（`find(file, "…{}.{}.")` → SR303 が `find file "…{a}/{b}…"` の行を言う）: どちらも 1 度で直った。`find file "…"` から `filename` への書き換えは、時刻を動かすためだった: 1 が直ったので要らなくなる（`find` の列でも `filename` でも同じ答え）。
+- 書かれたうえで出た所見 4 件（SR301 の `?? <value>`、SR322 ×2、SR294）も文だけで直っている。
+- feedback の 4 の後半「`tasks:logs` に `each file` の表で `filename` から時刻を読む例が無い」: 足さない。`tasks:logs` は上限の 2 字手前で、読み手は例なしで `find` と `datetime()` から書けており、それが今は正しい答えになる。
+- Get-ChildItem が書き込み中の .aodl を 0 B と言い Soro は 3,963 B: Soro が正しかった（§11.517 の「今の長さで読む」）。
+
+**手引き**: `write:logs` の Zones の段の 1 句（「its times are moved, those a `filename` reads and those `datetime()` makes of a text too」）。`tasks:logs` は変えていない。
+
+**検査**: `OneHundredFiftiethTimeTests` 5 件（`datetime()` の 6 通りがセルの列と同じ 12:55、作った表と集計の中でも; ファイルの名前の部品から作った時刻が `filename` と同じ; `written` なしはゾーンなしが動かずゾーンつきが動く; 何も言わなければ `zzz` の書き方も書かれたまま; `written` だけのときの SR228）と、増分の `EditsOfEachKindTests` 1 件 × 3 通り。
+
+
+**ランダム編集**: 2153〜2158（Release、468 回）と 2159〜2170（Debug、936 回）が全部一致。2159 からは、表の下に足す行に `datetime()` の 3 通り（`datetime(日.date, "03:55:00")`、`datetime(text(日.date) + " 03:55:00")`、`… + "T03:55:00Z"`）を足した（`RandomEditTests` の 46）。`written` を足す編集（41）と本の `zone` を変える編集は前からあり、この組で新しい道（文字の時刻と `FactKey.Clock`）を通る。次は 2171 から。
+

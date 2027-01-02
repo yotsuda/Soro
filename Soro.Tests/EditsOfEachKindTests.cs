@@ -919,6 +919,29 @@ public class EditsOfEachKindTests
             .Book("book\n  zone -05:00\n", "")
             .Back();
 
+    // A time a formula makes of a text, or of a count from 1970, is told by the clocks the book says, `zone` under `book`
+    // and `written` under the table: lines that are no cell it reads, noted as a fact (FactKey.Clock). Soro-Lab r150,
+    // DESIGN.md §11.537.
+    [Theory, MemberData(nameof(Hows))]
+    public void The_clocks_the_book_says_move_the_times_a_formula_makes_of_a_text(string how) =>
+        new Edited(how, """
+            table events from "events.csv"
+              col said : text
+              col at = datetime(said)
+              col counted = datetime(ts, "unixms")
+              col late = at + 1h
+            value first = min(events.at)
+            value typed = datetime("2026-12-15T09:00:00Z")
+            value firstCounted = min(datetime(events.ts, "unixms"))
+            """,
+            ("events.csv", "ts,said,what\n1797292800000,2026-12-15 09:00:00,boot\n1797310800000,2026-12-15 14:00:00+01:00,assert\n")).Clean()
+            .Book("table events", "book\n  zone +09:00\n\ntable events")
+            .Book("  col said : text\n", "  written +00:00\n  col said : text\n")
+            .Book("written +00:00", "written -03:00")
+            .Book("zone +09:00\n", "zone -05:00\n")
+            .Book("book\n  zone -05:00\n", "")
+            .Back();
+
     // ---- as the tools change a book and its files ----
 
     [Fact]

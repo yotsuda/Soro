@@ -1,3 +1,5 @@
+using Soro.Syntax;
+
 namespace Soro;
 
 // The clock a log's lines are written by, when they say no zone: told by its files. The last line of a log is written
@@ -49,6 +51,65 @@ public sealed partial class Workbook
         var of = t;
         while (of.Source != null && !of.Decl.IsPivot && of.Decl.Parts.Count == 0) of = of.Source;
         return of.Decl.Parts.Count == 0 && of.Decl.SourceFile != null ? of : null;
+    }
+
+    // ---- the clock a formula reads a text by ----
+
+    // A time `datetime()` makes of a text is read as a cell of a column typed `datetime` is: one that writes its zone is
+    // moved to the clock the book tells by (`zone`, under `book`), one that writes none is of the clock the table's
+    // files are written by (`written`, under the table whose rows the formula is worked out on, or the table those are
+    // made from) and moved from it. One rule for a time read of a file, whichever way it is read: a cell, the name of
+    // the file (`filename`, which is `datetime()` of the name), a text a formula puts together.
+    // (`col began = datetime(day + " " + hm, "yyyy-MM-dd HHmm")` of the parts of a file's name, under `written +00:00`
+    // with `zone local` under `book`: nothing was refused, nothing found, and `began` stood nine hours before the
+    // `modified` beside it. The times a `filename` reads were moved, by a column of their own. Soro-Lab r150,
+    // DESIGN.md §11.537.)
+    internal sealed record TextClock(Column.ZoneMove? Move, string? Written, bool WrittenLocal, Calc Fact);
+
+    readonly System.Collections.Concurrent.ConcurrentDictionary<TableData, TextClock> _textClocks = new(ReferenceEqualityComparer.Instance);
+    TextClock? _bookClock;
+
+    /// <summary>The table whose lines say the clocks of the rows of a table: itself, or the one it is made from (not through a pivot, nor a table of several).</summary>
+    static TableData ClockSaidBy(TableData t)
+    {
+        while (t.Source != null && !t.Decl.IsPivot && t.Decl.Parts.Count == 0) t = t.Source;
+        return t;
+    }
+
+    /// <summary>The clocks as the book and a table say them: what a cell that made a time of a text was worked out by (a fact, noted as one).</summary>
+    string ClockSaid(TableDecl? of) => $"{Decl.Zone}\u001f{Decl.ZoneLocal}\u001f{of?.Zone}\u001f{of?.ZoneLocal}\u001f{of?.WrittenBy}\u001f{of?.WrittenByLocal}";
+
+    TextClock ClockOfText(TableData? at)
+    {
+        if (at == null) return _bookClock ??= Made(null, "");
+        return _textClocks.GetOrAdd(at, t => { var by = ClockSaidBy(t); return Made(by.Decl, by.Key ?? "\u0001"); });
+
+        TextClock Made(TableDecl? of, string key)
+        {
+            // (As Zoned reads the cells of a column: PrepareCsv.)
+            string? told = Decl.Zone ?? of?.Zone, written = of?.WrittenBy ?? told;
+            bool toldLocal = ZoneIsLocal(of), writtenLocal = of?.WrittenBy != null ? of.WrittenByLocal : toldLocal;
+            Column.ZoneMove? move = told != null && OffsetOfZone(told) is { } into
+                ? new Column.ZoneMove(into, toldLocal, written != told || writtenLocal != toldLocal ? OffsetOfZone(written!) : null, writtenLocal) : null;
+            return new TextClock(move, told == null ? written : null, writtenLocal, Fact(FactKey.Clock, key, ClockSaid(of)));
+        }
+    }
+
+    /// <summary>
+    /// A time read of a text (`at`, as its clock shows it; `zone`, how far from UTC the text says it is, null where it
+    /// says none), told by the clock of the book: where the formula stands on the rows of `on`.
+    /// </summary>
+    Value TimeOfText(DateTime at, TimeSpan? zone, TableData? on)
+    {
+        var clock = ClockOfText(on);
+        // (A cell worked out by the clocks is made again when the book says others: the lines that say them are no cell it reads.)
+        if (_making is { } noting) noting.Read(clock.Fact, false);
+        if (clock.Move is { } into) return new DateTimeValue(zone is { } far ? Told(at.Ticks - far.Ticks, at, into) : InZone("", at, into));
+        // (A time that writes its zone, where `written` says the clock of those that write none and no `zone` says which
+        // the book tells by: not guessed, as of a column of cells. DESIGN.md §11.490.)
+        if (zone is { } other && clock.Written is { } written && OffsetOfZone(written) != other)
+            return new ErrorValue("SR228", $"the text writes its zone ({ZoneWritten(other)}), and `written {(clock.WrittenLocal ? "local" : written)}` says the clock of the times that write none: by which clock they are all told is not said. Say it under `book`: zone {written} (every time of the book is then told by that clock)");
+        return new DateTimeValue(at);
     }
 
     // What an overview says of it: nothing where the table says its zone, where its times are written with one or
