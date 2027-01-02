@@ -17855,3 +17855,58 @@ table files from "*.odl", "*.aodl"
 
 **ランダム編集**: 2153〜2158（Release、468 回）と 2159〜2170（Debug、936 回）が全部一致。2159 からは、表の下に足す行に `datetime()` の 3 通り（`datetime(日.date, "03:55:00")`、`datetime(text(日.date) + " 03:55:00")`、`… + "T03:55:00Z"`）を足した（`RandomEditTests` の 46）。`written` を足す編集（41）と本の `zone` を変える編集は前からあり、この組で新しい道（文字の時刻と `FactKey.Clock`）を通る。次は 2171 から。
 
+### 11.538 152 回目の試用（r152、Steam のログ）: subset の下の `col` の断りが読み方まで言う（3 回目）、SR322 の「どの … も」を空白と数字の入る語にも、別のプロセスが読んでいる作ったファイルの隣を上書きしない（2027-01-02）
+
+Lab の `trials/r152_20270102-steam`。`C:\Program Files (x86)\Steam\logs`（67 ファイル・約 43.7 万行、分析の間も書かれていた。r132・r142 と同じフォルダ）。断りは 3 回、手引きの読み直しは 1 回（`pair` の `start`・`end`）、数は pwsh の数え直しと全部一致（8 行の違いは grep の正規表現の側）、Soro で答えられなかった問いは無い。info 5 つ（SR322・SR268・SR260・SR283・SR279）は文だけで直っている。
+
+読み手の本の写しを今の版（`soro-dev`）で計算した: 65,220・73・2・61・49,415・49,301・26・362 とも feedback と同じ。
+
+**前の回の「見るもの」**: `datetime()` の列は書かれていない（時刻は全部 `format` の `{time:datetime …}`）。`all(…) show` も使われていない（`check all(…)` の `show` なしが 2 つ）。db の表・`where` の表から直の対は無い。subset の下の `col` は出た（下の 1）。
+
+**1. subset の下に字下げした `col`（3 回目。文法は変えず、断りの文に読み方を足した）**
+
+```
+  subset disconnected where …
+    col back = first(logonOk after this same file)
+```
+
+が「SR110 further in than the subset … `col` is of the table, as far in as 'disconnected'」。読み手は「何がいけないかだけで、代わりの書き方は無かった」と書き、手引きを読み直して `pair` に書き直した。r137・r147 の読み手は `col` を表の深さに出して 1 度で直ったが、この読み手は出さなかった: 文は「どこに書くか」を言っていて、「そこに書いた列を、その行だけのものとしてどう読むか」を言っていない。意図が「その行だけの列」のとき、表の深さに出すと意味が変わるように見える。
+
+- 文法は §11.534 の決定のまま（`col` は表のもの。書く深さは 1 つ。3 回目でも作らない）。
+- 断りの文の終わりに足した（`col NAME …` のときだけ）: 「: a column of every row, read of these rows alone by the subset's name (`disconnected.back`, `count(disconnected where back …)`)」。ほかの語（`sort`・`of` など）の文は前のまま。
+- 手引き `write` の 2 の表、subset の行: 「no `col`: a column is the table's, read of these rows as `NAME.COLUMN`」（feedback の 4 の 1 つ目）。`tasks:logs` は上限の 2 字手前のままで、変えていない（§11.534 で動かした見本の並びは、この回は効かなかった: 読み手の意図は順番でなく「その行の列」）。
+
+読み手が選んだ `pair` は、この問い（切断から次の再ログオンまで）には `col` より良い形だった。断りが悪い答えに導いたのではない。
+
+**2. ピボットの `where` に集計の列（文は足りていた。手引きに 1 項）**
+
+`pivot coverage from all` の下の `where earliest > 2026-09-17` → SR233 が「ピボットの `where` は組にする前の行のもの、絞るなら `table … from coverage` の下に」と言い、1 度で直った。手引き `write` の 5 章にはピボットの `where` の項が無かった（feedback の 4 の 2 つ目）: 1 項足した（「`where CONDITION` is of the source's rows, before they are grouped. To keep groups by what they come to, a table of the pivot: …」）。`write` は上限 64,000 字の中に収まった。
+
+**3. ページの文「どのサーバーへの ping も失敗した」（SR322 の語を広げた。引用の無い文には今も言わない）**
+
+feedback の「黙って違う答え」の 2。届いた ping が 26 回あった。SR322 は同じページの「どのログも」には出て、この文には出なかった。訳は 2 つありうる:
+
+- 語: `どの\p{L}{1,8}?(にも|でも|も)` は、字だけ 8 つまでの 1 語。「サーバーへの ping 」は空白を挟み 11 字で、当たらない。**直した**: `どの[\p{L}\p{Nd} ]{1,16}?(にも|でも|も)`。Lab の `trials/` の本のページで新しく当たるのは「どの Chk の誤りも」「どの Error 行も」「どの行の前後 30 分にも」で、どれも「すべて」の意味。空白を入れたので、引用 `{{ }}` を空白に置き換えていた所を、字でも空白でもない字（U+FFFC）にした（「どの日が {{ n }} 行も書いたか」を引用を越えて読まない）。
+- 文が何も引用していない: feedback は「数字を引用しない、手で書いた文」と書いている。SR322 は引用のある文にだけ言う（§11.426: 文の意味は読まないので、データを引いている文に限る）。その文がこの形だったなら、語を広げても出ない。**ここは変えていない**。Lab の r90〜r152 の本 65 冊のページで数えた: 「すべて」の語のある文は、引用つき 177、引用なし 13。引用なしの 13 は、データについての主張（「この間はどの製品も起動していない」）と、判断・断り書き（「どれも実害なし」「時刻はすべて +09:00」「以下はすべてそこから出した数字」）が半々。言えば半分が外れで、check の書きようが無い文に「check を書け」と言うことになる: 出すぎる側。読み手はこの文を自分で疑って数え直している。
+
+元のページは残っていない（読み手が直した後の本だけ）ので、どちらだったかは確かめられない。
+
+**4. 見ただけのもの（直していない）**
+
+- 「誤りでない行 57,029 行」（feedback の 3 の 1）: `subset harmless` を表の直下に置き、条件を足したので候補でない行も数えた。`warnOrMore where candidates and not harmless` の答えは正しく、ページに引いた `count(harmless)` の意味だけが文と違った。Soro から見て誤りと言える形が無い（候補の外の行も持つ subset を `and not` に使うのはふつうの書き方）。
+- 「PC が動いていた間でいちばん長い切断」（3 の 3）: SR279（手で書いた時刻で印を選んでいる）が言い、読み手は `largest(offline, others)` に替えた。働いている。
+- `others`（切断の間にほかのログが書いた行）が、PC が止まっていた長い切断でも数百: 再ログオンの前に起動の行が書かれるので、数は正しい。
+- 断り 2（問いの `show time, message … by message` → 「'time' は行の列、`first(time)`・`min(time)` から選べ」）は文だけで直った。
+
+**5. 合わせて見つけた前からの競合: 別のプロセスが読んでいる、作ったファイルの隣（`.read`）を上書きして落ちる（直した）**
+
+読み手の本の写しを `soro-dev` で尋ねた 1 回目が「soro_query did not get through: Access to the path is denied. (UnauthorizedAccessException)」。同じ問いの 2 回目は通った。stderr のスタックは `MadeFiles.Of` の `File.Move(temp + Beside, made + Beside, overwrite: true)`。
+
+- 起きること: 2 つのプロセスが同じログの作ったファイル（`MadeFiles`）を同時に作る。先に終わったほうが作ったファイルとその隣の `.read` を置き、読み始める（`.read` を開いたまま）。後のほうが自分の `.read` を上書きで置こうとして、Windows が断る（共有違反でなく access denied なので、`IOException` でなく `UnauthorizedAccessException`: 「別のプロセスが作った」の受けが `IOException` だけを取っていた）。プロセスの中は `Making` の鍵で 1 度に 1 つなので、起きるのは別のプロセスとの間だけ（入れてある `soro-mcp` が同じ時刻に 16 個動いていた。書かれ続けるログは、書かれるたびに作り直す）。
+- 直し: 受けを `IOException or UnauthorizedAccessException` に（作ったファイルがもうあるとき: 中身は同じで全部ある。自分の一時ファイルを消してそれを読む）。作ったファイルが無いときは今までどおり投げる。
+- 相手がどのプロセスだったかは確かめていない（スタックと、同じ形を作った検査が直す前の版で同じ例外で落ちることまで）。
+
+**検査**: `OneHundredFiftySecondTimeTests` 7 件（断りの文と、文が言う書き方で読めること、`col` でない語の文は前のまま; SR322 の語 4 通りと、引用を越えて読まない・主張のある文には言わない）、`MadeFilesTests.What_another_process_made_meanwhile_and_is_reading_is_read_and_not_written_over`（直す前の版で `UnauthorizedAccessException` で落ちることを見た）。実物（`soro-dev`）: 読み手の最初の書き方に新しい断りの文が出ること。
+
+**CHANGELOG の節の直し**: 0.4.0 を出した後の 3 回（§11.535〜§11.537）が、「Written another way」と「Answers that change, where nothing is said」の項を、いちばん上の 0.4.1 の節でなく、出した後の 0.4.0 の節の同じ見出しの下に足していた（0.4.1 にその見出しが無かったため。`git diff v0.4.0 -- CHANGELOG.md` で 5 行と 16 行）。0.4.1 の節に 2 つの見出しを作って移した。0.4.0 の節はタグのときと同じに戻った。リリースノートはいちばん上の節から取るので、このままだと 0.4.1 のノートから「答えが変わる」が落ちていた。
+

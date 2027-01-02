@@ -83,6 +83,32 @@ public class MadeFilesTests
         Assert.Equal("whole", File.ReadAllText(made));
     }
 
+    // Another process made the same file while this one was making it, and is reading it: what it keeps beside the made
+    // file (`.read`) is held open there. Writing over it is refused, on Windows as access denied, and the question that
+    // asked "did not get through". The file is there, whole: that one is read. Soro-Lab r152, DESIGN.md §11.538.
+    [Fact]
+    public void What_another_process_made_meanwhile_and_is_reading_is_read_and_not_written_over()
+    {
+        var source = Source("10:00:00 one\n");
+        FileStream? held = null;
+        try
+        {
+            var made = MadeFiles.Of(source, "test", "meanwhile", ".csv", to =>
+            {
+                File.WriteAllText(to, "mine");
+                File.WriteAllText(to + MadeFiles.Beside, "mine beside");
+                // (The other process: done first, and reading.)
+                var there = to[..to.LastIndexOf($".{Environment.ProcessId}-", StringComparison.Ordinal)];
+                File.WriteAllText(there, "theirs");
+                File.WriteAllText(there + MadeFiles.Beside, "theirs beside");
+                held = new FileStream(there + MadeFiles.Beside, FileMode.Open, FileAccess.Read, FileShare.Read);
+            });
+            Assert.Equal("theirs", File.ReadAllText(made));
+            Assert.Empty(Directory.GetFiles(MadeFiles.Root, Path.GetFileName(made) + ".*.tmp*"));
+        }
+        finally { held?.Dispose(); }
+    }
+
     [Fact]
     public void A_sweep_takes_what_was_not_used_for_a_month_and_what_was_left_half_made()
     {

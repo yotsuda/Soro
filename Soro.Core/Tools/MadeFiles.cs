@@ -123,8 +123,11 @@ public static class MadeFiles
                     File.Move(temp, made);
                     Seen[made] = DateTime.UtcNow;
                 }
-                // (Another process made it meanwhile: the same, whole.)
-                catch (IOException) when (File.Exists(made)) { Delete(temp); Delete(temp + Beside); }
+                // (Another process made it meanwhile: the same, whole. And is reading it by now: what stands beside it,
+                // held open there, is not to be written over, which Windows says as access denied and not as a file
+                // that is there. A question of a folder of logs another server was reading "did not get through" so.
+                // Soro-Lab r152, DESIGN.md §11.538.)
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException && File.Exists(made)) { Delete(temp); Delete(temp + Beside); }
                 catch { Delete(temp); Delete(temp + Beside); throw; }
             }
         }

@@ -12,7 +12,9 @@ public sealed partial class Workbook
 {
     // (Not of "ほぼすべて", "ほとんど全部", which say it is not every one; nor of "毎回", how often, which the pages of
     // the trials said of what a run prints, not of rows held to a condition.)
-    [GeneratedRegex(@"(?<!ほぼ|ほとんど|ほとんどが|ほとんどは)(?:すべて|全て|全部)|いずれも|一度も|例外なく|どれも|どの(?!よう|程度|くらい|ぐらい|ため|辺|あたり)\p{L}{1,8}?(?:にも|でも|も)|(?<![\p{L}])(?:every|always|never|each of|all of|none of|not one|without exception)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    // ("どの X も" with blanks and figures in X, up to 16 letters: "どのサーバーへの ping も", "どの Error 行も", "どの行の前後
+    // 30 分にも" were not the word, a name in Latin letters standing between blanks. Soro-Lab r152, DESIGN.md §11.538.)
+    [GeneratedRegex(@"(?<!ほぼ|ほとんど|ほとんどが|ほとんどは)(?:すべて|全て|全部)|いずれも|一度も|例外なく|どれも|どの(?!よう|程度|くらい|ぐらい|ため|辺|あたり)[\p{L}\p{Nd} ]{1,16}?(?:にも|でも|も)|(?<![\p{L}])(?:every|always|never|each of|all of|none of|not one|without exception)(?![\p{L}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OfEveryOne();
 
     // What holds a sentence to the data: a check, or a question that is one already.
@@ -39,7 +41,8 @@ public sealed partial class Workbook
                     // (Where the last claim of the sentence ends: what it holds stands before it.)
                     int held = Regex.Matches(sentence.Said, @"\{\{(.*?)\}\}").Where(m => HoldsToTheData().IsMatch(m.Groups[1].Value)).Select(m => m.Index + m.Length).DefaultIfEmpty(0).Max();
                     // (Not of what is quoted, nor of what is said in another's words or as code.)
-                    string plain = Regex.Replace(sentence.Said, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string(' ', m.Length));
+                    // (In their place, as long, what is no letter and no blank: the words are not read across a quote.)
+                    string plain = Regex.Replace(sentence.Said, @"\{\{.*?\}\}|`[^`]*`|「[^」]*」|『[^』]*』|""[^""]*""", m => new string('￼', m.Length));
                     // ("The rest" with nothing quoted after it: "ほかの時期は {{ count(a) - count(b) }} 行だけ" counts the rest, and
                     // "最古の残りは {{ 最初.at }}" names one of them, which the quote holds. Both were told, of the pages of
                     // the trials, before this was asked.)

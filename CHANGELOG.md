@@ -6,8 +6,39 @@ to the GitHub Release as it is.
 
 ## 0.4.1
 
+### Written another way (the earlier way is refused, and told the new one)
+
+- `[pages]` **`show` after a claim with nothing to show, and words after it that begin with a number.** A claim that
+  compares nothing at its top (`{{ check count(a) = 2 and count(b) = 0 show "rows" }}`, `not any(…)`) had its `show`
+  and the words left out, a ✓ alone: it is refused, and told that what is said of it goes in the sentence. Words that
+  begin with a number typed and have no `{}` (`show "15 each"`) stood after the number shown, `3 15 each ✓`: refused,
+  and told `show "{} …"`.
+
+### Answers that change, where nothing is said
+
+- `[books]` **A time `datetime()` makes of a text is told by the clocks the book says.** Under a table that says
+  `written +00:00`, in a book of `zone +09:00`, `datetime("2026-10-14 03:55:00")` was 03:55 and is 12:55, as a cell
+  of a column typed `datetime` is (on the rows of a table made from that one too). A text that writes its zone
+  (`…Z`, `…+01:00`) was told as written and is moved to the `zone` of the book. `datetime(TEXT, "… zzz")` was told by
+  the clock of the machine that calculated the book, and is told by the book's `zone` (none said: as written). With
+  `written` and no `zone`, a text that writes another zone is refused (SR228), as a column of such cells is.
+- `[pages]` **`show` after `all(…)` is how many rows it holds of.** `{{ check all(quiet, length < 13h) show "{} times" }}`
+  gave `0 times ✓` and is `62 times ✓`; where the claim does not hold, the rows it holds of still (`60 times ✗`), and
+  how many it does not is in the finding, as it was.
+- `[books]` **A pair made of a table that chooses its rows is of the rows it keeps, in the order of time.** Under a
+  table that reads a file, with a `where`, a `sort` or a `top`, a pair (and what a pivot runs along its rows) was
+  worked out of every row of the file in the file's order: a row the `where` leaves out began or ended a row of the
+  pair, where the pair of a subset of the same rows had no such row; and a table whose file is in no order of time,
+  sorted by its time, had its pair cut in the order of the file still. Now a row left out begins and ends nothing
+  (a row it ended is open, or ended by the next that ends), and the pair goes along the rows by their times, rows of
+  one time as the file wrote them, however the table is shown (`sort at desc`, `sort took desc`).
+
 ### Pages, claims and findings
 
+- `[pages]` **A sentence that says every one with a name between blanks is told (SR322).** "どのサーバーへの ping も
+  失敗した", "どの Error 行も", "どの行の前後 30 分にも" beside a quote were not the word: `どの … も` was one word of
+  letters, eight at most. It is sixteen letters, figures and blanks; and the words are not read across what the
+  sentence quotes.
 - `[pages]` **What a sentence says of the rest, after its claim, is told (SR322).** "Only these
   `{{ count(long) }}` are longer than a day `{{ check count(long) = 2 }}`, the rest are a day apart" had its ✓, which is
   of the two; of the rest nothing was held to the data. `the rest`, `the others`, `everything else`, `ほかは`, `残りは`,
@@ -54,6 +85,15 @@ to the GitHub Release as it is.
 
 ### Fixed
 
+- `[mcp]` `[cli]` **A question "did not get through: Access to the path is denied"** where another Soro (a second
+  server, the editor) had made the same file of a log meanwhile and was reading it: what is kept beside a made file
+  was written over while held open there, which Windows refuses. The file the other made is read.
+- `[books]` **A `col` written under a subset is told how it is read of those rows.** `col back = …` further in than
+  `subset dropped where …` was refused with where the line goes ("`col` is of the table, as far in as 'dropped'"),
+  and a reader who meant it of those rows alone wrote a pair in its place. The words go on: a column of every row,
+  read of these rows alone by the subset's name (`dropped.back`, `count(dropped where back …)`). The guide says so
+  where it says what stands under a subset, and, of a pivot, that its `where` is of the rows before they are grouped
+  (to keep groups by what they come to: a table of the pivot, with the `where` under it).
 - `[books]` **A time `datetime()` made of a text was not moved by `written`.** `col began = datetime(day + " " + hm,
   "yyyy-MM-dd HHmm")` of the parts of a file's name, under `written +00:00` with `zone local` under `book`, stood
   nine hours before the `modified` beside it, and nothing said so; the time a `filename` reads of the same name was
@@ -155,11 +195,6 @@ the line to write in its place (the first list below). Some answers change witho
 
 ### Written another way (the earlier way is refused, and told the new one)
 
-- `[pages]` **`show` after a claim with nothing to show, and words after it that begin with a number.** A claim that
-  compares nothing at its top (`{{ check count(a) = 2 and count(b) = 0 show "rows" }}`, `not any(…)`) had its `show`
-  and the words left out, a ✓ alone: it is refused, and told that what is said of it goes in the sentence. Words that
-  begin with a number typed and have no `{}` (`show "15 each"`) stood after the number shown, `3 15 each ✓`: refused,
-  and told `show "{} …"`.
 - `[books]` **The row that asks is `this`.** Between the brackets of an aggregate a name alone is a column of the rows
   it goes over (or a value or a mark of the book); the row the formula stands on is `this`: `count(runs where
   timeStamp < this.began)`, `sum(amount where month <= this.month)`, `count(logs where failed during this)`, `after
@@ -236,22 +271,6 @@ the line to write in its place (the first list below). Some answers change witho
 
 ### Answers that change, where nothing is said
 
-- `[books]` **A time `datetime()` makes of a text is told by the clocks the book says.** Under a table that says
-  `written +00:00`, in a book of `zone +09:00`, `datetime("2026-10-14 03:55:00")` was 03:55 and is 12:55, as a cell
-  of a column typed `datetime` is (on the rows of a table made from that one too). A text that writes its zone
-  (`…Z`, `…+01:00`) was told as written and is moved to the `zone` of the book. `datetime(TEXT, "… zzz")` was told by
-  the clock of the machine that calculated the book, and is told by the book's `zone` (none said: as written). With
-  `written` and no `zone`, a text that writes another zone is refused (SR228), as a column of such cells is.
-- `[pages]` **`show` after `all(…)` is how many rows it holds of.** `{{ check all(quiet, length < 13h) show "{} times" }}`
-  gave `0 times ✓` and is `62 times ✓`; where the claim does not hold, the rows it holds of still (`60 times ✗`), and
-  how many it does not is in the finding, as it was.
-- `[books]` **A pair made of a table that chooses its rows is of the rows it keeps, in the order of time.** Under a
-  table that reads a file, with a `where`, a `sort` or a `top`, a pair (and what a pivot runs along its rows) was
-  worked out of every row of the file in the file's order: a row the `where` leaves out began or ended a row of the
-  pair, where the pair of a subset of the same rows had no such row; and a table whose file is in no order of time,
-  sorted by its time, had its pair cut in the order of the file still. Now a row left out begins and ends nothing
-  (a row it ended is open, or ended by the next that ends), and the pair goes along the rows by their times, rows of
-  one time as the file wrote them, however the table is shown (`sort at desc`, `sort took desc`).
 - `[books]` **A row of a pair or of a pivot is a time, and `before` it, `during` it and `after` it share out the
   times.** The time is half-open: from the moment it began up to the moment it was over. `after ROW` is from when it
   was over (it was after it began: now `after ROW.began`); a silence has neither of its two lines in it; one that did

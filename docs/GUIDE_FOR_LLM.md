@@ -133,7 +133,7 @@ Under `table`:
 | `col NAME : TYPE` | the type of a column of the data |
 | `col NAME = EXPRESSION` | a calculated column; `: TYPE` after it checks the result |
 | `hidden col NAME …` | as `col`, not shown (not of a condition: `subset`) |
-| `subset NAME where CONDITION` | the rows it keeps, by a name: `where NAME` of a row; the rows, `count(NAME)`, `first(NAME).at`, `{{ NAME }}`. A `subset` further in, under it: of its rows (a `note "…"` there: what the subset is). `marked subset NAME …`: starred too |
+| `subset NAME where CONDITION` | the rows it keeps, by a name: `where NAME` of a row; the rows, `count(NAME)`, `first(NAME).at`, `{{ NAME }}`. A `subset` further in, under it: of its rows (a `note "…"` there: what the subset is; no `col`: a column is the table's, read of these rows as `NAME.COLUMN`). `marked subset NAME …`: starred too |
 | `others NAME` | after the subsets beside it, as far in: the rows none of them keeps (of the subset they are under, or the table) |
 | `total COLUMN, …` | columns shown in the total row |
 | `check EXPRESSION`, `warn EXPRESSION` | checked for every row (`check "LABEL" EXPRESSION` as above) |
@@ -855,6 +855,8 @@ pivot profitLoss from entries
   row, so `col rowTotal = sum(amount)` is the row's total. The spread columns are names: `sales - cost`.
   A spread column whose name is not a name (`2027-01`) is shown and totalled but cannot be used in a
   formula.
+- `where CONDITION` is of the source's rows, before they are grouped. To keep groups by what they come
+  to, a table of the pivot: `table busy from byFile`, and `where n > 10` under it.
 - `total cell, …`: `cell` stands for all the spread columns.
 - Type a column as a table (`col account : accounts`) and the pivot has a row or a column for every row of
   that table, in its order, even when no data uses it yet. Do this for `across`, so a formula like

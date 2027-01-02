@@ -1964,7 +1964,15 @@ public static partial class BookParser
                 if (keyword is not ("note" or "about"))
                 {
                     if (_levels.LastOrDefault(l => l.Last != null && l.Indent < indent) is { } under && _plain > under.Indent)
-                        throw new SyntaxException($"further in than the subset '{under.Last}' stand the subsets of its rows (`subset NAME where …`, `others NAME`): `{keyword}` is of the table, as far in as '{under.Last}'");
+                    {
+                        // (A column meant of the subset's rows alone: written so three times, and the third went to a pair
+                        // for it, since the words said where the line goes and not that the column is then read of those
+                        // rows by the subset's name. The grammar stays: one depth for `col`. Soro-Lab r137, r147, r152,
+                        // DESIGN.md §11.534, §11.538.)
+                        string read = keyword == "col" && System.Text.RegularExpressions.Regex.Match(rest, @"^[\p{L}_][\p{L}\p{Nd}_]*") is { Success: true } name
+                            ? $": a column of every row, read of these rows alone by the subset's name (`{under.Last}.{name.Value}`, `count({under.Last} where {name.Value} …)`)" : "";
+                        throw new SyntaxException($"further in than the subset '{under.Last}' stand the subsets of its rows (`subset NAME where …`, `others NAME`): `{keyword}` is of the table, as far in as '{under.Last}'{read}");
+                    }
                     _plain = Math.Min(_plain, indent);
                 }
             }
