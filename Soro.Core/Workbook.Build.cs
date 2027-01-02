@@ -3404,6 +3404,9 @@ public sealed partial class Workbook
         var s = span.Duration();
         string between = words == null ? " " : "";
         var (d, h, min, sec) = words is [var wd, var wh, var wm, var ws] ? (wd, wh, wm, ws) : ("d", "h", "min", "s");
+        // (No time at all: of seconds, `0s`, `0秒`. It was left as a clock writes it, and a sentence said "0:00:00 後"
+        // beside "32秒" of the same page. Soro-Lab r153, DESIGN.md §11.539.)
+        if (s == TimeSpan.Zero) return $"0{sec}".TrimEnd();
         // (Less than a second: its thousandths, the nearest, `120ms`; in a book's own words, of its word for seconds,
         // `0.12秒`. One that was not a whole number of thousandths was written as a clock writes it, `0:00:00.119`, in the
         // middle of a sentence, and cut off, not rounded. Soro-Lab F0013.)

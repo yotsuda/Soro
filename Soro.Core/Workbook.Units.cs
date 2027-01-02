@@ -835,6 +835,15 @@ public sealed partial class Workbook
     /// </summary>
     static string OfPlace(string name) => PlaceFunctions.Contains(name) ? $"; `{name}()` says it of each row: a column of it, `col {name} = {name}()` under the table" : "";
 
+    /// <summary>
+    /// Said after `TABLE.at`, of a table with no column `at`: where a row is written is a row's, and the table is all of
+    /// them. `{{ bootDone.at }}` of a subset of one row was the columns there are, and nothing of `first(bootDone).at`;
+    /// the reader gave the row a name by a mark to say it. Soro-Lab r153, DESIGN.md §11.539.
+    /// </summary>
+    static string OfOneRow(string head, string name) => name == "at"
+        ? $"; `at` is where one row is written, and '{head}' is all its rows: of one, first({head}).at or last({head}).at; of each, `{head} show at` in a question or on a page"
+        : "";
+
     /// <summary>Said after a name a table does not have: its sources that have it (with how to read it here), else the other tables that do.</summary>
     string Elsewhere(TableData here, string name) => OfSources(here, name) is { Length: > 0 } ofSources ? ofSources : MadeOf(here, name) ?? InOthers(here, name);
 

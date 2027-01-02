@@ -902,7 +902,7 @@ public sealed partial class Workbook
                 }
                 else
                 {
-                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){OfPlace(name)}{InOthers(table, name)}");
+                    if (col == null) return Err("SR201", $"'{head}' has no column '{name}'{MeantOf(table, name)} (columns: {ColumnNames(table, name)}){OfPlace(name)}{OfOneRow(head, name)}{InOthers(table, name)}");
                     Ctx? at = null;
                     for (var c = ctx; c != null && at == null; c = c.Outer) if (c.Table == table) at = c;
                     if (at == null) return WholeColumn(head, name, table, col, ctx);

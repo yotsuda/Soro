@@ -16,6 +16,10 @@ to the GitHub Release as it is.
 
 ### Answers that change, where nothing is said
 
+- `[pages]` **A length of no time at all is said on a page as the other lengths are.** `{{ b.time - a.time }}` of two
+  rows of one second stood as `0:00:00` in a sentence, and in a table a page quotes, beside `32秒` and `3日4時間` of
+  the same page: it is `0秒` in a book that says `spans "d日h時間m分s秒"`, and `0s` in one that does not. An answer
+  to a question is `0:00:00` as before, with `(on a page: 0秒)` after it where the book has such words.
 - `[books]` **A time `datetime()` makes of a text is told by the clocks the book says.** Under a table that says
   `written +00:00`, in a book of `zone +09:00`, `datetime("2026-10-14 03:55:00")` was 03:55 and is 12:55, as a cell
   of a column typed `datetime` is (on the rows of a table made from that one too). A text that writes its zone
@@ -52,6 +56,9 @@ to the GitHub Release as it is.
   write: `match(message, "exit code -1073") is not empty` for the digits wherever they stand,
   `find(message, "exit code {:int}")` for the number read whole. Nothing is said where the number is found on its own,
   nor where no row writes it.
+- `[books]` **`TABLE.at` is told whose `at` is.** `{{ bootDone.at }}` of a subset of one row was "'bootDone' has no
+  column 'at'" and the columns there are. Where a row is written is a row's, and the name of a table or a subset is
+  all its rows: the words go on with `first(bootDone).at`, `last(bootDone).at`, and `bootDone show at` for each.
 - `[books]` **What is refused says what to write, in two more places.** `same file` asked by a row of a pair that has
   no `by` ("unknown name 'file'") says that `file` is a column of the rows the pair is made of, and the line that makes
   it the pair's, `by file`. `days(b - a)`, `hours(…)`, `datediff(…)` say how many days a length of time is:

@@ -2878,7 +2878,7 @@ public sealed partial class Workbook
     string? Saying(Value v) => v switch
     {
         DateTimeValue { T: var at } when Decl.Times is { } times => at.ToString(times, System.Globalization.CultureInfo.InvariantCulture),
-        SpanValue { S: var span } when span != TimeSpan.Zero => SpanSaid(span, Decl.Spans),
+        SpanValue { S: var span } => SpanSaid(span, Decl.Spans),
         _ => null,
     };
 

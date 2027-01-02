@@ -17910,3 +17910,40 @@ feedback の「黙って違う答え」の 2。届いた ping が 26 回あっ�
 
 **CHANGELOG の節の直し**: 0.4.0 を出した後の 3 回（§11.535〜§11.537）が、「Written another way」と「Answers that change, where nothing is said」の項を、いちばん上の 0.4.1 の節でなく、出した後の 0.4.0 の節の同じ見出しの下に足していた（0.4.1 にその見出しが無かったため。`git diff v0.4.0 -- CHANGELOG.md` で 5 行と 16 行）。0.4.1 の節に 2 つの見出しを作って移した。0.4.0 の節はタグのときと同じに戻った。リリースノートはいちばん上の節から取るので、このままだと 0.4.1 のノートから「答えが変わる」が落ちていた。
 
+
+### 11.539 153 回目の試用（r153、Panther のセットアップのログ）: `表.at` の断りが「場所は 1 行のもの」と書き方を言う、長さ 0 をページで `0秒`・`0s` と言う（2027-01-02）
+
+Lab の `trials/r153_20270102-panther`。`C:\Windows\Panther` の setupact.log（1,024,479 行、時刻で始まる行 998,231。r133・r143 と同じフォルダ）。断りは 2 回（どちらもページの引用 `{{ }}`。`soro_proposeBook`・`soro_query` が読めずに断った式は 0）、手引きの読み直しは 0 回（`tasks:logs` の 1 回で足りた）、数は pwsh の数え直しと全部一致、黙って違う答えは無い、Soro で答えられなかった問いは無い。所見 3 つ（SR268・SR287・SR322）は文のとおりに直っている。手で並べた「多い順」の誤りは、読み手が書いた `{{ check … }}` が ✗（SR264）で言った。
+
+読み手の本の写しを今の版（`soro-dev`）で計算した: 998,231・5,075・412・14・1,328・996・994・977・664・60・56・6 とも feedback と同じ。
+
+**前の回の「見るもの」**: subset の下の `col` は書かれていない。SR322 は「すべて」に出て、check を書いて直っている（出すぎた記録は無い）。「did not get through」は出ていない。`datetime()` の列・`all(…) show`・db の表・`where` の表の対は、この本に無い（`check all(…)` の `show` なしが 5 つ）。
+
+**1. `{{ bootDone.at }}`（1 行だけの subset の場所。断りの文に書き方を足した）**
+
+`subset bootDone where message has "Operation completed successfully: Update Boot Code"` は 1 行。ページの `{{ bootDone.at }}` が「SR201 'bootDone' has no column 'at' (columns: time, level, … 25 個)」。読み手は、その前の `{{ bootDone.time - … }}` の SR207 を直すのに作った `mark bootDoneRow = first(bootDone)` を使って直した（「1 と同じ mark で」）。SR201 の文だけなら、言っているのは列の一覧で、`at` が何のものかを言っていない。
+
+- `at` は列でなく、行が書かれた場所（行の上の裸の `at`、行の値の `.at`）。表・subset の名前は行の全部なので `.at` は無い。これは今のまま。
+- 断りの文の終わりに足した（名前が `at` で、表にその列が無いときだけ）: 「; `at` is where one row is written, and 'bootDone' is all its rows: of one, first(bootDone).at or last(bootDone).at; of each, `bootDone show at` in a question or on a page」。式を計算する道（`EvalPath`）と、計算の前に名前を確かめる道（`WrongName`）の 2 か所、同じ文（`Workbook.OfOneRow`）。
+- 行の数で文を変えていない（1 行のときに「その 1 行」と言う形にすると、文が行の数に頼り、読んだ記録が要る。`first(…).at` は 1 行でも何行でも正しい）。
+- `only(bootDone).at` は今も SR212（`only` は列のもの）。書かれていないので触っていない。
+
+**2. `{{ bootDone.time - last(bootCopy).time }}`（SR207。文は足りていた）**
+
+「'bootDone.time' is a whole column, of one row: its one value is only(bootDone.time) (an error if rows come that differ, where first(bootDone).time would read the first of them)」。読み手は `only(…)` でなく印（`mark bootDoneRow = first(bootDone)`）を選んだ: 同じ行の時刻と場所の両方をページに引くので、名前を 1 つ付けるほうが良い形。feedback の 4 も「`tasks:logs` に書いてあった。subset にまで当てはめなかっただけ」。変えていない。
+
+**3. 長さ 0 がページで `0:00:00`（読み手は黙って文を直した。直した）**
+
+notes の 10 行目: 書き換えた後のページに「最後の失敗の 0:00:00 後」と出た。本は `spans "d日h時間m分s秒"` を言い、同じページのほかの長さは「32秒」「3日4時間」。読み手は差が 0 で正しいと確かめ、文を「同じ時刻に」に直して引用を消した。feedback には挙げていない。
+
+- 訳: ページが長さを言う所（`Workbook.Saying`: 文の引用と、引用した表のセル）が、長さ 0 だけを除いていた（§11.133 で入れたときから。訳は記録に無い。そのころの `SpanSaid` は 0 を `0ms` と言った）。除かれた 0 は、ほかの値と同じ時計の形 `0:00:00` で出た。
+- 直し: `SpanSaid` は 0 を秒で言う（`0s`、本の語があれば `0秒`）。`Saying` と、答えの後ろの「(on a page: …)」（`SpanOnPage`、§11.408）から 0 の除外を消した。
+- **答えが変わる本**: ページの文と、ページが引用した表のセルの長さ 0 が `0:00:00` → `0s`（`spans` のある本は `0秒`）。問いの答え・表のタブ・Excel は変わらない（問いの答えは、`spans` のある本で `0:00:00 (on a page: 0秒)`）。概観（`overview`）の「(… )」の長さが 0 のとき `0ms` → `0s`（1 行だけ、または全部同じ時刻の表）。
+
+**4. 見ただけのもの（直していない）**
+
+- 概観の「by time」の行数（998,231）と最後の行の番号（:1024479）の差: 読み手は `message, whole` で、続きの行のぶんと確かめた。概観は前から「+N lines」を言う。
+- SR268（手で打った数 5 つ）・SR287（`largest(quiet, length)` を 2 回）・SR322（「すべて」）: 文のとおりに直っている。
+- 「14 回」という途切れの数に読み手が「中くらい」の確信: `over usual` の決まり（ふだんの 20 倍・1 分以上）の数であることをページに書いている。数え方の決まりを本が言っているので、足すものは無い。
+
+**検査**: `OneHundredFiftyThirdTimeTests` 5 件（`表.at` の文を 1 行の subset・数行の subset・表で、問いとページの引用の両方; 文が言う 3 つの書き方で読めること; ほかの無い名前には言わない; 長さ 0 を `spans` のある本と無い本で、文と引用した表のセルと問いの答え）。実物（`soro-dev`）: 読み手の最初の書き方 `bootDone.at` に新しい文、`bootDoneRow.time - last(bootCopy).time` が「0:00:00 (on a page: 0秒)」。
