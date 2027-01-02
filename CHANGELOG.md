@@ -54,6 +54,14 @@ to the GitHub Release as it is.
 
 ### Fixed
 
+- `[pages]` **`show` beside `all(…)` said a nought nobody wrote.** `{{ check all(sessions by kind, count() = 15) show
+  "15 本ずつ" }}` came out `0 15 本ずつ ✓`, with no finding: the number shown was the left of the comparison `all(…)` is
+  read as, the rows it does not hold of. It is the rows (or groups) it holds of, all of them where the claim holds:
+  `show "{} kinds alike"` → `3 kinds alike ✓`. `any(…)` and `none(…)` show how many rows there are, as they did.
+- `[mcp]` `[cli]` **A time with a day of one figure after one blank is a time to a draft.** `Sat Jan 2 05:26:24 2027` and
+  a syslog's `Jan 2 05:26:24` were read as a time only with a day of two figures or with two blanks before it
+  (`Jan  2`): on the first nine days of a month, `soro_inspectFile` and `soro new` left such a log out of the book as
+  "a text whose lines begin with no time Soro knows".
 - `[books]` **Rows not in the order of a column typed a time are told (SR261).** A table of a database, its rows by
   their id, with `col timeStamp : datetime unixms` and no `time` line, gave `first(…)` and `last(…)` of its rows as the
   earliest and the latest on a page, both of one day where the rows were of two, and a pair of runs of five where they
@@ -140,6 +148,11 @@ the line to write in its place (the first list below). Some answers change witho
 
 ### Written another way (the earlier way is refused, and told the new one)
 
+- `[pages]` **`show` after a claim with nothing to show, and words after it that begin with a number.** A claim that
+  compares nothing at its top (`{{ check count(a) = 2 and count(b) = 0 show "rows" }}`, `not any(…)`) had its `show`
+  and the words left out, a ✓ alone: it is refused, and told that what is said of it goes in the sentence. Words that
+  begin with a number typed and have no `{}` (`show "15 each"`) stood after the number shown, `3 15 each ✓`: refused,
+  and told `show "{} …"`.
 - `[books]` **The row that asks is `this`.** Between the brackets of an aggregate a name alone is a column of the rows
   it goes over (or a value or a mark of the book); the row the formula stands on is `this`: `count(runs where
   timeStamp < this.began)`, `sum(amount where month <= this.month)`, `count(logs where failed during this)`, `after
@@ -216,6 +229,9 @@ the line to write in its place (the first list below). Some answers change witho
 
 ### Answers that change, where nothing is said
 
+- `[pages]` **`show` after `all(…)` is how many rows it holds of.** `{{ check all(quiet, length < 13h) show "{} times" }}`
+  gave `0 times ✓` and is `62 times ✓`; where the claim does not hold, the rows it holds of still (`60 times ✗`), and
+  how many it does not is in the finding, as it was.
 - `[books]` **A pair made of a table that chooses its rows is of the rows it keeps, in the order of time.** Under a
   table that reads a file, with a `where`, a `sort` or a `top`, a pair (and what a pivot runs along its rows) was
   worked out of every row of the file in the file's order: a row the `where` leaves out began or ended a row of the

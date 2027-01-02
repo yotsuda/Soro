@@ -3463,11 +3463,14 @@ public sealed partial class Workbook
                 holds = named.All(c => c.Passed);
                 // (What the book says of how much it tells, where it holds: its sign here is the same.)
                 if (holds) tells = named.Max(c => c.Tells);
+                // (`show` of a check of the margin that compares: what its left came to, as of a claim written here. Of
+                // any other there is nothing to show, and that is said, as of a claim written here.)
+                if (showIt)
+                {
+                    if (named is not [{ Table: null, Decl.Formula: { } written1 }] || ShownOf(written1) is not { } left) return Failed(NothingToShow(claimed, true));
+                    if (left is not ErrorValue) shownValue = Format(left).Trim();
+                }
                 if (holds && named is [var theOne]) unanswered[4] = OfNoLog(theOne.Decl.Formula, theOne.Table is { } itsTable ? FindTable(itsTable) : null);
-                // (`show` of a check of the margin that compares: what its left came to, as of a claim written here.)
-                if (showIt && named is [{ Table: null } one] && one.Decl.Formula is { Root: BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided } written1
-                    && Eval(sided.Left, new Ctx(null, 0, null, written1, null)) is var left and not ErrorValue)
-                    shownValue = Format(left).Trim();
                 // (Beside the sentence, how many; where the first is, the finding: FailingOf.)
                 if (!holds && named is [{ Table: null } alone] && FailingOf(alone.Decl.Formula) is var (notAll, briefly)) (fell, unanswered[1]) = ($" ({briefly})", notAll);
                 else if (!holds && named is [{ Table: null } counted]) unanswered[1] = FirstOfCounted(counted.Decl.Formula);
@@ -3511,6 +3514,15 @@ public sealed partial class Workbook
         if (came is not BoolValue && Regex.IsMatch(claimed, @"^\s*only\s*\(") && Balanced(claimed.Trim()) && claimed.Trim().EndsWith(')'))
             return Failed($"`{claimed}` is a claim as it is quoted, {{{{ {claimed.Trim()} }}}}: its one value, or no answer and the values it has (SR307). `check` is of what comes to true or false");
         if (came is not BoolValue { B: var so }) return Failed($"a claim comes to true or false, and `{claimed}` is {Kind(came)}: write what must hold, {{{{ check none(TABLE where …) }}}}, or the name of a check of the book, {{{{ check NAME }}}} (`check NAME EXPRESSION`)");
+                // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
+                // of it were written apart, the formula twice. DESIGN.md §11.160. Of a claim with nothing to show, two
+                // comparisons with `and` between them, `not any(…)`, the `show` and its words were left out and nothing
+                // said: Soro-Lab r149, DESIGN.md §11.536.)
+                if (showIt)
+                {
+                    if (ShownOf(holding) is not { } beside1) return Failed(NothingToShow(claimed, false));
+                    if (beside1 is not ErrorValue) shownValue = Format(beside1).Trim();
+                }
                 holds = so;
                 // (What it came to, where it does not hold: `✗ (3)`. A ✗ alone said that a claim failed,
                 // and not by how much. DESIGN.md §11.158.)
@@ -3532,11 +3544,13 @@ public sealed partial class Workbook
                     }
                 }
                 else if ((unanswered[4] = OfNoLog(holding, null)) == null && (unanswered[2] = Vacuous(holding)) == null) unanswered[3] = PartlyOfNoLog(holding, null) ?? AnyRowDoes(holding, null) ?? AsManyNotTheSame(holding) ?? AsManyRowsApart(holding) ?? EveryOfNone(holding);
-                // (`{{ check count(…) = 0 show }}`: what it came to, and whether that is so, `0 ✓`. The number and the claim
-                // of it were written apart, the formula twice. DESIGN.md §11.160.)
-                if (showIt && holding.Root is BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } claimedOf
-                    && Eval(claimedOf.Left, new Ctx(null, 0, null, holding, null)) is var came2 and not ErrorValue)
-                    shownValue = Format(came2).Trim();
+            }
+            // (`show "15 本ずつ"`, the words beginning with a number typed: after the number shown, `3 15 本ずつ ✓`, two
+            // numbers side by side, and nothing said of where the first came from. Soro-Lab r149, DESIGN.md §11.536.)
+            if (shownValue != null && unit is { Length: > 0 } && !unit.Contains("{}", StringComparison.Ordinal) && char.IsDigit(unit.TrimStart().FirstOrDefault()) && unanswered.AsSpan() is var told1)
+            {
+                told1.Clear();
+                return Failed($"`show \"{unit}\"` puts what the claim came to before its words, `{shownValue} {unit.TrimStart()}`: two numbers side by side. Where the number stands among the words is `{{}}`, `show \"{{}} …\"`; words that say no number of the claim go in the sentence, and a number of the data is quoted there, not typed");
             }
             if (!holds) unanswered[0] = NotSo;
             // (Of a log this folder has no file of: it holds of no rows, which is no ✓. A dash, and a finding that says so.)

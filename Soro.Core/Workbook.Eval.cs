@@ -4771,6 +4771,33 @@ public sealed partial class Workbook
     // out, could not say. Null of anything else. DESIGN.md §11.168.
     string? Failing(Formula f) => FailingOf(f)?.Said;
 
+    // What `show` puts beside the sign of a claim: what the left of its comparison came to, `count(…) = 0 show`, and so of
+    // `any(…)` and `none(…)` how many rows there are. Of `all(TABLE where …, CONDITION)`, for how many of its rows the
+    // condition holds: all of them where the claim does. (Its left as the parser writes it out is the count of the rows
+    // it does not hold of: "0 回 ✓" beside "each of the 62 …", a nought nobody wrote and nothing explained. Soro-Lab
+    // r149, DESIGN.md §11.536.) Null of a claim that compares nothing, which has nothing to show.
+    internal Value? ShownOf(Formula f)
+    {
+        if (f.Root is not BinaryExpr { Op: "=" or "!=" or "<" or ">" or "<=" or ">=" } sided) return null;
+        var ctx = new Ctx(null, 0, null, f, null);
+        if (sided is { Op: "=", Left: CallExpr { Name: "count" } count, Right: NumberLit { Value: 0 } } && count.Start == sided.Start && count.End == sided.End)
+        {
+            Expr? kept = count.Where is BinaryExpr { Op: "and", Right: UnaryExpr { OfAll: true } } both ? both.Left : null;
+            if (kept != null || count.Where is UnaryExpr { OfAll: true })
+            {
+                var (rows, notSo) = (Eval(count with { Where = kept }, ctx), Eval(count, ctx));
+                return rows is NumberValue of && notSo is NumberValue fails ? of with { N = of.N - fails.N } : rows as ErrorValue ?? notSo;
+            }
+        }
+        return Eval(sided.Left, ctx);
+    }
+
+    // What is said of a `show` after a claim that has nothing to show.
+    static string NothingToShow(string claimed, bool named) =>
+        $"`show` puts beside the sign what the left of a comparison came to ({{{{ check count(…) = 0 show \"{{}} rows\" }}}}: `0 rows ✓`), and of any(…), none(…) and all(…) how many rows it is so of: `{claimed}` is none of these, and has nothing to show. "
+        + $"What is said of it goes in the sentence, and {{{{ check {claimed} }}}} puts its sign there"
+        + (named ? $"; {{{{ check {claimed} show label }}}}, its label and its sign" : "");
+
     // The same, and as briefly as a page puts it beside the sentence that claims it: how many (`5 rows`, `2 元 of 3`).
     // The whole, with where the first of them is, is the finding's (SR264). "✗ (not so of 15 rows, the first at …)" in
     // the middle of a Japanese sentence left the sentence unread (Soro-Lab r99, DESIGN.md §11.363).

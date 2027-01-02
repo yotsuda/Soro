@@ -1292,9 +1292,11 @@ public static partial class PatternRows
         (new(@"^\[?\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "yyyy/MM/dd HH:mm:ss" + (Regex.Match(found[0], @"^\[?[\d/]+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
         (new(@"^\[?\d{1,2}-\p{L}{3}-\d{4} \d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})?"), found => "dd-MMM-yyyy HH:mm:ss" + (Regex.Match(found[0], @"^\[?\S+ [\d:]+([.,])(\d+)") is { Success: true } m ? m.Groups[1].Value + new string('f', m.Groups[2].Length) : "")),
         // (The day of the week before it, the year after the time: `Sun Dec 13 06:50:37 2026`.)
-        (new(@"^\p{L}{3} \p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2} \d{4}"), _ => "ddd MMM d HH:mm:ss yyyy"),
-        // (A syslog's: no year, the day of one figure after two blanks.)
-        (new(@"^\p{L}{3} [ \d]\d \d{2}:\d{2}:\d{2}"), _ => "MMM d HH:mm:ss"),
+        // (A day of one figure after one blank or two, `Sat Jan 2 05:26:24 2027`, `Sat Jan  2 …`: with one blank it was
+        // no time, and on the first nine days of a month such a log was left out of the draft as a text with no time.)
+        (new(@"^\p{L}{3} \p{L}{3} {1,2}\d{1,2} \d{2}:\d{2}:\d{2} \d{4}"), _ => "ddd MMM d HH:mm:ss yyyy"),
+        // (A syslog's: no year, the day of one figure after two blanks, or one.)
+        (new(@"^\p{L}{3} {1,2}\d{1,2} \d{2}:\d{2}:\d{2}"), _ => "MMM d HH:mm:ss"),
         // (The time first, the day after it: `[09:29:25.348 2026/09/11]`. Taken for a time with no day, the day was left
         // out, and the lines were told to take theirs from the name of the file. Soro-Lab r73, DESIGN.md §11.318.)
         (new(@"^\[?\d{2}:\d{2}:\d{2}(?:[.,]\d{1,7})? \d{4}[-/]\d{2}[-/]\d{2}"), found =>
